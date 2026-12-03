@@ -4322,9 +4322,11 @@ CREATE TABLE music.transaction (
     created_by uuid DEFAULT music.current_app_user(),
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    imported_data jsonb,
     CONSTRAINT transaction_account_amount_sign CHECK ((sign(account_amount) = sign(amount))),
     CONSTRAINT transaction_amount_nonzero CHECK ((amount <> (0)::numeric)),
     CONSTRAINT transaction_description_trimmed CHECK (((description = btrim(description)) AND (description <> ''::text))),
+    CONSTRAINT transaction_imported_data_object CHECK (((imported_data IS NULL) OR (jsonb_typeof(imported_data) = 'object'::text))),
     CONSTRAINT transaction_kind CHECK ((kind = ANY (ARRAY['income'::text, 'expense'::text]))),
     CONSTRAINT transaction_one_party CHECK (((contact_id IS NULL) OR (organization_id IS NULL))),
     CONSTRAINT transaction_recoup_expense CHECK (((NOT recoupable) OR (kind = 'expense'::text))),
@@ -4406,6 +4408,12 @@ COMMENT ON COLUMN music.transaction.recoup_contact_id IS 'The person the expense
 COMMENT ON COLUMN music.transaction.recoup_organization_id IS 'The company the expense is recouped from.';
 
 --
+-- Name: COLUMN transaction.imported_data; Type: COMMENT; Schema: music; Owner: -
+--
+
+COMMENT ON COLUMN music.transaction.imported_data IS 'For an imported transaction, the row it came from, keyed by header with values as text, exactly as in the file; null for one entered by hand. The audit copy, as statement_line.data is: set on insert and never changed by api.transaction_write. Totals read the typed columns, never this.';
+
+--
 -- Name: transaction_category; Type: TABLE; Schema: music; Owner: -
 --
 
@@ -4481,7 +4489,8 @@ CREATE VIEW api.transaction WITH (security_invoker='true') AS
     music.documents_of('transaction_document'::text, 'transaction_id'::text, t.id) AS documents,
     t.created_by,
     t.created_at,
-    t.updated_at
+    t.updated_at,
+    t.imported_data
    FROM (((((((music.transaction t
      JOIN music.transaction_category c ON ((c.id = t.category_id)))
      JOIN music.account a ON ((a.id = t.account_id)))
@@ -4513,7 +4522,7 @@ CREATE VIEW api.transaction WITH (security_invoker='true') AS
 -- Name: VIEW transaction; Type: COMMENT; Schema: api; Owner: -
 --
 
-COMMENT ON VIEW api.transaction IS 'Income and expenses entered by hand. splits lists what each is for (target song, recording or release, its id and weight; share is computed); applies_to names them, or reads Overhead when there are none. documents are its receipts. account_amount is computed when currency_code is the account currency.';
+COMMENT ON VIEW api.transaction IS 'Income and expenses, entered by hand or imported. splits lists what each is for (target song, recording or release, its id and weight; share is computed); applies_to names them, or reads Overhead when there are none. documents are its receipts. account_amount is computed when currency_code is the account currency. imported_data is the original row of an imported one, kept on insert and ignored on update.';
 
 --
 -- Name: search(api.transaction); Type: FUNCTION; Schema: api; Owner: -
@@ -5059,13 +5068,14 @@ BEGIN
     INSERT INTO music.transaction
       (kind, transaction_date, category_id, description, contact_id, organization_id,
        currency_code, amount, account_amount, recoupable, recoup_contact_id,
-       recoup_organization_id, notes)
+       recoup_organization_id, notes, imported_data)
     VALUES (NEW.kind, NEW.transaction_date, NEW.category_id, btrim(NEW.description),
             NEW.contact_id, NEW.organization_id,
             COALESCE(NEW.currency_code,
                      (SELECT currency_code FROM music.account WHERE id = music.current_account())),
             NEW.amount, NEW.account_amount, COALESCE(NEW.recoupable, false),
-            NEW.recoup_contact_id, NEW.recoup_organization_id, nullif(btrim(NEW.notes), ''))
+            NEW.recoup_contact_id, NEW.recoup_organization_id, nullif(btrim(NEW.notes), ''),
+            NEW.imported_data)
     RETURNING id INTO _id;
   ELSE
     _id := OLD.id;
@@ -5110,7 +5120,7 @@ $$;
 -- Name: FUNCTION transaction_write(); Type: COMMENT; Schema: api; Owner: -
 --
 
-COMMENT ON FUNCTION api.transaction_write() IS 'Saves a transaction through api.transaction: its own fields, then splits (replaced by the list sent; each row''s target says which of song_id, recording_id or release_id it uses) and documents (as on songs). Deleting a transaction deletes its splits and detaches its documents.';
+COMMENT ON FUNCTION api.transaction_write() IS 'Saves a transaction through api.transaction: its own fields, then splits (replaced by the list sent; each row''s target says which of song_id, recording_id or release_id it uses) and documents (as on songs). imported_data is written on insert only, so the original row of an imported transaction never changes. Deleting a transaction deletes its splits and detaches its documents.';
 
 --
 -- Name: b64url(bytea); Type: FUNCTION; Schema: auth; Owner: -

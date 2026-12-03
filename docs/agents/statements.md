@@ -56,7 +56,11 @@ holds the rules those do not state.
   statement or transaction exists. A statement in another currency carries its
   payout in the account currency; lines convert at payout over statement
   total.
-- Transactions are hand-entered income and expenses. `account_amount` is the
+- Transactions are income and expenses entered by hand or imported. An
+  imported one keeps its source row in `imported_data` (jsonb, keyed by
+  header, values as text), the audit copy as `statement_line.data` is: set on
+  insert, ignored on update, null for one entered by hand. Totals read the
+  typed columns, never `imported_data`. `account_amount` is the
   amount in the account currency (`music.transaction_amount` copies it when
   the currencies match). Splits (`transaction_split`) name exactly one of
   song, recording, release with a weight; share is weight over the total,
@@ -82,3 +86,4 @@ right after a large import, check the planner statistics first.
 | Date | Revision |
 |---|---|
 | 2026-11-15 | Moved out of `AGENTS.md`; performance note added. |
+| 2026-12-02 | Imported transactions keep their source row in `imported_data`. |

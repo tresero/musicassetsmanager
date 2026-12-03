@@ -325,6 +325,11 @@ do; uploading one needs catalog.edit, since it creates a document.
 An expense can be recoupable, naming the person or company it is recouped
 from. Balances owed come later.
 
+A transaction imported from a spreadsheet keeps the row it came from,
+exactly as in the file, for audit. Editing the transaction never changes that
+copy, and totals read only the transaction's own fields. Importing from the
+app is planned (#92).
+
 Categories are the account's own list, under **Money > Categories**, and are
 added from the category picker as needed. A category in use cannot be deleted.
 The account currency cannot change once transactions are entered. Seeing
@@ -603,3 +608,4 @@ a document or a release, does not sort.
 | 2026-11-23 | Email sending from each user's own mail account (#70). |
 | 2026-11-23 | Emailing documents from a record, and Sent by email (#70). |
 | 2026-11-23 | Email through the account's sending service only (SES and the like); mailbox providers refused (#70). |
+| 2026-12-02 | Imported transactions keep their original row. |
