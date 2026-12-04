@@ -154,6 +154,13 @@ the registration is inherited. The registration type needs no field, since
 the number's prefix (PA, SR, VA) carries it, and a transfer to the claimant
 is a document of its own.
 
+In the schema: `music.song_copyright`, `recording_copyright` and
+`release_copyright`, exposed in the views as `copyright_status`, compute it.
+The document's number is `document.external_ref`, and the Copyright
+Registration type is found by name. In the admin, the fields are
+`CopyrightInputs` from `resources/shared`, and the Copyright tab shows an
+inherited registration read only.
+
 ## Signed deals are about the master
 
 A publisher or sync agent holding rights to license a recording is recorded on
@@ -417,3 +424,4 @@ contract does it, it is settled outside the catalog.
 | 2026-11-22 | Registrations carry a claimant, entered with the number and inherited with it. |
 | 2026-11-22 | Country of performance on credits, defaulting to the country of recording (#42). |
 | 2026-11-23 | Public domain arrangements: flag, derivation, Arranger role and one stop (#11). |
+| 2026-12-03 | Where the computed copyright lives in the schema and the admin, moved from `AGENTS.md`. |

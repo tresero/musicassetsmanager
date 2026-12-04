@@ -174,7 +174,8 @@ The plan is in #37; the tests each feature still needs are in `docs/TDD.md`.
   gives a record's id, `tests.sign_in('b')` acts as b's Owner the way
   PostgREST does, and `tests.sign_out()` returns to the owner, who sees past
   row security. A known bug is a test marked `todo` with its issue number.
-  Refresh `db/schema.sql` before running the tests after a migration.
+  Refresh `db/schema.sql` with `db/refresh-schema.py` before running the
+  tests after a migration.
 
 ## Gotchas
 
@@ -224,3 +225,4 @@ written by row triggers.
 | 2026-11-23 | The server runs PostgreSQL 19 |
 | 2026-11-23 | Searches read from the tables, not the whole view row |
 | 2026-11-23 | Addresses by name: slugs, `SlugEdit` |
+| 2026-12-03 | `db/refresh-schema.py` refreshes `db/schema.sql` |
