@@ -350,7 +350,7 @@ const PerformedCountryInput = () => {
 // A new recording starts on the websites chosen in My settings.
 const RecordingWebsitesInput = () => (
   <WebsitesInput defaultValue={useDefaultWebsites()}
-                 helperText="The sites this recording appears on. Add sites under Settings > Websites; set the ones new recordings start on in My settings." />
+                 helperText="Every site of yours this recording appears on, any number. Type to add a new one. New recordings start on the sites chosen in My settings." />
 );
 
 // performed_in on each credit is computed (own country, else the recording's).

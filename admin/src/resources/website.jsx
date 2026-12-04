@@ -4,12 +4,13 @@ import {
   AutocompleteArrayInput, required,
 } from 'react-admin';
 import { useCan } from '../permissions';
+import { QuickCreateWebsite } from './quickCreate';
 
 /*
  * The account's websites (#90): a name and an address each. A recording is
  * put on any number of them, so a site such as a label's can be built from
  * the catalog. Deleting a website takes it off its recordings, after a
- * confirmation that says how many.
+ * confirmation.
  */
 const WebsiteList = () => {
   const canEdit = useCan('catalog.edit');
@@ -62,11 +63,17 @@ export default {
   recordRepresentation: 'name',
 };
 
-// Picks websites, on a recording and as the default in My settings.
-export const WebsitesInput = ({ source = 'website_ids', label = 'Websites', helperText, ...rest }) => (
-  <ReferenceArrayInput source={source} reference="website" perPage={200}
-                       sort={{ field: 'name', order: 'ASC' }}>
-    <AutocompleteArrayInput optionText="name" label={label} helperText={helperText}
-                            sx={{ width: '100%' }} {...rest} />
-  </ReferenceArrayInput>
-);
+// Picks any number of the account's websites, on a recording and as the
+// default in My settings. A role that may add one does it from the picker.
+export const WebsitesInput = ({ source = 'website_ids', label = 'Websites', helperText, ...rest }) => {
+  const canAdd = useCan('catalog.edit');
+  return (
+    <ReferenceArrayInput source={source} reference="website" perPage={200}
+                         sort={{ field: 'name', order: 'ASC' }}>
+      <AutocompleteArrayInput optionText="name" label={label} helperText={helperText}
+                              create={canAdd ? <QuickCreateWebsite /> : undefined}
+                              createLabel={canAdd ? 'Type to search or add a website' : undefined}
+                              sx={{ width: '100%' }} {...rest} />
+    </ReferenceArrayInput>
+  );
+};

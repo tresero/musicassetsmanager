@@ -56,6 +56,45 @@ export const QuickCreateName = ({ resource }) => {
   );
 };
 
+/* two fields: a website, its name and address. What was typed in the
+   picker fills the address when it looks like one, else the name. */
+export const QuickCreateWebsite = () => {
+  const { filter, onCancel, onCreate } = useCreateSuggestionContext();
+  const typed = (filter || '').trim();
+  const isUrl = /^https?:\/\//i.test(typed) || /^[^\s]+\.[a-z]{2,}(\/|$)/i.test(typed);
+  const [name, setName] = useState(isUrl ? '' : typed);
+  const [url, setUrl] = useState(isUrl ? (/^https?:\/\//i.test(typed) ? typed : `https://${typed}`) : 'https://');
+  const save = useQuickCreate('website');
+  const ok = name.trim() && /^https?:\/\/\S+$/.test(url.trim());
+
+  const submit = (e) => {
+    e.preventDefault();
+    save({ name: name.trim(), url: url.trim() }, onCreate);
+  };
+
+  return (
+    <Dialog open onClose={onCancel}>
+      <form onSubmit={submit}>
+        <DialogTitle>New website</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} sx={{ mt: 1, minWidth: 320 }}>
+            <TextField autoFocus={!name} label="Name" value={name}
+                       helperText="As it appears in the website picker"
+                       onChange={(e) => setName(e.target.value)} />
+            <TextField autoFocus={!!name} label="Address" value={url}
+                       helperText="The site's address, starting with https://"
+                       onChange={(e) => setUrl(e.target.value)} />
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={onCancel}>Cancel</Button>
+          <Button type="submit" disabled={!ok}>Save</Button>
+        </DialogActions>
+      </form>
+    </Dialog>
+  );
+};
+
 /* two fields: a person */
 export const QuickCreateContact = () => {
   const { filter, onCancel, onCreate } = useCreateSuggestionContext();

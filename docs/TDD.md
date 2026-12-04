@@ -151,6 +151,9 @@ admin's.
 - A new recording starts on the websites chosen in My settings, and an
   existing recording keeps its own; My settings saves and reloads its
   websites (checked by hand in a browser; waits on #81).
+- Typing a new site in a recording's Websites picker offers to add it, with
+  the address filled in when what was typed looks like one; the new site is
+  then on the recording (checked by hand; waits on #81).
 - Deleting a website from its page asks first, and only a role with
   catalog.delete sees Delete (checked by hand; waits on #81).
 

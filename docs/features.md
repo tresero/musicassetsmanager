@@ -401,7 +401,8 @@ changed, and saved recordings keep what they have.
 
 **Websites** under Settings lists the account's own sites, each a name and an
 address, such as a label's or an artist's site. A recording is put on any
-number of them from its Details tab, and the Recordings list can show them as
+number of them from its Details tab, where typing a new one adds it to the
+account's list, and the Recordings list can show them as
 a column. **New recordings start on**, in My settings, picks the websites a new
 recording is put on; each recording can still be changed. Deleting a website,
 after a confirmation, takes it off its recordings. Adding and editing websites
