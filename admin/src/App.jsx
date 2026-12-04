@@ -32,6 +32,7 @@ import language from './resources/language';
 import pitchSetting from './resources/pitchSetting';
 import accountMail from './resources/accountMail';
 import userPreference from './resources/userPreference';
+import website from './resources/website';
 import roleGroup from './resources/roleGroup';
 import role from './resources/role';
 import vocabulary from './resources/vocabulary';
@@ -117,6 +118,7 @@ export default function App() {
       <Resource name="organization" {...catalog(organization)} />
       <Resource name="artist" {...catalog(artist)} />
       <Resource name="artist_member" {...catalog(artistMember)} />
+      <Resource name="website" {...catalog(website)} />
 
       <Resource name="song_split_check" {...songSplitCheck} />
       <Resource name="song_unregistered" {...songUnregistered} />

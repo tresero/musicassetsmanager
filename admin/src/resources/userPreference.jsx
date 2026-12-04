@@ -6,15 +6,16 @@ import { useNavigate } from 'react-router';
 import { Button, Card, CardContent, Stack, Typography } from '@mui/material';
 import { CountryInput } from './shared';
 import { parentalWarnings } from './vocab';
+import { WebsitesInput } from './website';
 
-const FIELDS = ['country_code', 'language_codes', 'parental_warning'];
+const FIELDS = ['country_code', 'language_codes', 'parental_warning', 'website_ids'];
 
 /*
  * My settings: one page, the form itself, with the user's saved values or,
  * before anything is saved, the defaults the app already uses (United
- * States, English, explicit content not set). Saving creates the user's row
- * the first time and updates it after. The values travel with the
- * permissions from api.me, which are cached, so a save fetches them again
+ * States, English, explicit content and websites not set). Saving creates
+ * the user's row the first time and updates it after. The values travel with
+ * the permissions from api.me, which are cached, so a save fetches them again
  * and the new defaults apply at once.
  */
 const UserPreferencePage = () => {
@@ -31,6 +32,7 @@ const UserPreferencePage = () => {
     country_code: row?.country_code ?? permissions?.country ?? 'US',
     language_codes: row?.language_codes?.length ? row.language_codes : (permissions?.languages ?? ['en']),
     parental_warning: row?.parental_warning ?? null,
+    website_ids: row?.website_ids ?? [],
   };
 
   const done = {
@@ -65,6 +67,8 @@ const UserPreferencePage = () => {
                          emptyText="Not set" choices={parentalWarnings}
                          helperText="The explicit content a new recording starts on. Each recording can still be changed."
                          sx={{ width: '100%' }} />
+            <WebsitesInput label="New recordings start on"
+                           helperText="The websites a new recording is put on. Each recording can still be changed." />
             <Stack direction="row" spacing={1}>
               <SaveButton disabled={creating || updating} />
               <Button onClick={() => navigate(-1)}>Cancel</Button>

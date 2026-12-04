@@ -93,6 +93,7 @@ export const AppMenu = () => {
 
       <Heading>Settings</Heading>
       <Menu.ResourceItem name="user_preference" />
+      <Menu.ResourceItem name="website" />
       {canSettings && <Menu.ResourceItem name="account_storage" />}
       {canSettings && <Menu.ResourceItem name="pitch_setting" />}
       {canSettings && <Menu.ResourceItem name="account_mail" />}

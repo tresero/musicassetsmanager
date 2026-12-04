@@ -146,6 +146,14 @@ admin's.
   against a test copy of the service on the scratch database; an automated
   test waits on #82).
 
+## Websites (#90)
+
+- A new recording starts on the websites chosen in My settings, and an
+  existing recording keeps its own; My settings saves and reloads its
+  websites (checked by hand in a browser; waits on #81).
+- Deleting a website from its page asks first, and only a role with
+  catalog.delete sees Delete (checked by hand; waits on #81).
+
 ## Addresses by name (#60)
 
 - A list row opens `/song/<slug>`; `/song/<id>` and an old slug move to the
@@ -404,3 +412,4 @@ admin's.
 | 2026-11-23 | Email from the user's own account (#70) |
 | 2026-11-23 | The Email dialog for documents (#70) |
 | 2026-11-23 | Email through the account's sending service (#70) |
+| 2026-12-03 | Websites (#90) |

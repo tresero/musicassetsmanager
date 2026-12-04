@@ -386,7 +386,7 @@ on.
 
 **My settings** belong to each user, whatever their role, on one page that
 opens with the current values (or the defaults: United States, English,
-explicit content not set) and saves or cancels: the default country,
+explicit content and websites not set) and saves or cancels: the default country,
 listed first in every country picker and filled in on a new recording's country
 of recording and of commissioning. A new phone number starts on its calling
 code. It is United States until set.
@@ -398,6 +398,16 @@ rest by name. It is English until set.
 **New recordings start as** sets the explicit content a new recording starts
 on: not explicit, explicit, or a clean edit. Each recording can still be
 changed, and saved recordings keep what they have.
+
+**Websites** under Settings lists the account's own sites, each a name and an
+address, such as a label's or an artist's site. A recording is put on any
+number of them from its Details tab, and the Recordings list can show them as
+a column. **New recordings start on**, in My settings, picks the websites a new
+recording is put on; each recording can still be changed. Deleting a website,
+after a confirmation, takes it off its recordings. Adding and editing websites
+needs catalog.edit, deleting catalog.delete. The sites are meant to be built
+from the catalog later, such as a static site that reads its recordings
+through the API (#90).
 
 **Pitch settings** holds the default pitch contact, used by any recording that
 has no contact of its own. A new person can be added from the picker.
@@ -609,3 +619,4 @@ a document or a release, does not sort.
 | 2026-11-23 | Emailing documents from a record, and Sent by email (#70). |
 | 2026-11-23 | Email through the account's sending service only (SES and the like); mailbox providers refused (#70). |
 | 2026-12-02 | Imported transactions keep their original row. |
+| 2026-12-03 | Websites on recordings, and the websites new recordings start on (#90). |

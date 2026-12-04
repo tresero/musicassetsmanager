@@ -29,6 +29,17 @@ describe('changes', () => {
     });
   });
 
+  test('a website added to a recording is named', () => {
+    const entry = {
+      ...writerShare, record_type: 'recording', record_label: 'Example Recording',
+      table_name: 'recording_website', row_label: 'Example Label', op: 'insert', old_values: null,
+      new_values: { recording_id: 7, website_id: 4 }, names: { 'website_id:4': 'Example Label' },
+    };
+    expect(describeChange(entry)).toEqual({
+      subject: 'Website Example Label', action: 'added', lines: ['Website: Example Label'],
+    });
+  });
+
   test('the record itself is created and deleted; child rows are added and removed', () => {
     const song = { ...writerShare, table_name: 'song', row_label: null };
     expect(describeChange({ ...song, op: 'insert', new_values: { id: 7, title: 'Example Song' } }))

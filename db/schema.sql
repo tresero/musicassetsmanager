@@ -1900,6 +1900,23 @@ ALTER TABLE ONLY music.recording_theme FORCE ROW LEVEL SECURITY;
 COMMENT ON TABLE music.recording_theme IS 'The themes of a recording, any number.';
 
 --
+-- Name: recording_website; Type: TABLE; Schema: music; Owner: -
+--
+
+CREATE TABLE music.recording_website (
+    recording_id integer NOT NULL,
+    website_id integer NOT NULL
+);
+
+ALTER TABLE ONLY music.recording_website FORCE ROW LEVEL SECURITY;
+
+--
+-- Name: TABLE recording_website; Type: COMMENT; Schema: music; Owner: -
+--
+
+COMMENT ON TABLE music.recording_website IS 'The websites a recording is on, any number (#90).';
+
+--
 -- Name: song; Type: TABLE; Schema: music; Owner: -
 --
 
@@ -1986,6 +2003,28 @@ CREATE TABLE music.theme (
 --
 
 COMMENT ON TABLE music.theme IS 'What a recording is about or the scene it fits, such as Patriotic, Christmas or Road Trip, as music supervisors search for it. How it feels is a mood. A shared list: every user reads it, only the site admin changes it.';
+
+--
+-- Name: website; Type: TABLE; Schema: music; Owner: -
+--
+
+CREATE TABLE music.website (
+    id integer NOT NULL,
+    account_id uuid DEFAULT music.current_account() NOT NULL,
+    name text NOT NULL,
+    url music.web_url NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT website_name_trimmed CHECK (((name = btrim(name)) AND (name <> ''::text)))
+);
+
+ALTER TABLE ONLY music.website FORCE ROW LEVEL SECURITY;
+
+--
+-- Name: TABLE website; Type: COMMENT; Schema: music; Owner: -
+--
+
+COMMENT ON TABLE music.website IS 'The account''s own websites, such as a label''s or an artist''s site, each a name and its address. A recording is put on any number of them (music.recording_website), so a site can be built from the catalog. Deleting a website takes it off its recordings.';
 
 --
 -- Name: recording; Type: VIEW; Schema: api; Owner: -
@@ -2110,7 +2149,14 @@ CREATE VIEW api.recording WITH (security_invoker='true') AS
            FROM music.audio_file f
           WHERE ((f.recording_id = r.id) AND (f.file_type_id IN ( SELECT t.id
                    FROM music.audio_file_type t
-                  WHERE (t.name = 'Multitrack'::text))))), '[]'::jsonb) AS multitrack_files
+                  WHERE (t.name = 'Multitrack'::text))))), '[]'::jsonb) AS multitrack_files,
+    COALESCE(( SELECT array_agg(rw.website_id ORDER BY rw.website_id) AS array_agg
+           FROM music.recording_website rw
+          WHERE (rw.recording_id = r.id)), '{}'::integer[]) AS website_ids,
+    ( SELECT string_agg(w.name, ', '::text ORDER BY w.name) AS string_agg
+           FROM (music.recording_website rw
+             JOIN music.website w ON ((w.id = rw.website_id)))
+          WHERE (rw.recording_id = r.id)) AS website_names
    FROM music.recording r;
 
 --
@@ -2160,6 +2206,18 @@ COMMENT ON COLUMN api.recording.stem_files IS 'The recording''s stems, one file 
 --
 
 COMMENT ON COLUMN api.recording.multitrack_files IS 'The tracks of the recording''s multitrack session, one file each, by name (#43). Any one stored makes the pitch comment say Multitracks Available.';
+
+--
+-- Name: COLUMN recording.website_ids; Type: COMMENT; Schema: api; Owner: -
+--
+
+COMMENT ON COLUMN api.recording.website_ids IS 'The websites the recording is on (#90). Saved through api.recording_write.';
+
+--
+-- Name: COLUMN recording.website_names; Type: COMMENT; Schema: api; Owner: -
+--
+
+COMMENT ON COLUMN api.recording.website_names IS 'The recording''s websites by name, for the list.';
 
 --
 -- Name: lyrics_search(api.recording); Type: FUNCTION; Schema: api; Owner: -
@@ -2456,6 +2514,9 @@ CREATE FUNCTION api.me() RETURNS json
     'country', coalesce(up.country_code::text, 'US'),
     'languages', coalesce(to_json(nullif(up.language_codes, '{}')), '["en"]'::json),
     'parental_warning', up.parental_warning,
+    'websites', (SELECT coalesce(json_agg(w.id ORDER BY array_position(up.website_ids, w.id)), '[]'::json)
+                   FROM music.website w
+                  WHERE w.account_id = u.account_id AND w.id = ANY (up.website_ids)),
     'currency', a.currency_code::text)
     FROM music.user_account u
     JOIN music.account_role r ON r.id = u.role_id
@@ -2469,7 +2530,7 @@ $$;
 -- Name: FUNCTION me(); Type: COMMENT; Schema: api; Owner: -
 --
 
-COMMENT ON FUNCTION api.me() IS 'The signed-in user''s role, permission codes and site admin flag, so the app can hide what the role cannot do; their default country (United States unless set in music.user_preference), the languages listed first in language pickers (English unless set) and the explicit content a new recording starts on (none unless set); and the account currency.';
+COMMENT ON FUNCTION api.me() IS 'The signed-in user''s role, permission codes and site admin flag, so the app can hide what the role cannot do; their default country (United States unless set in music.user_preference), the languages listed first in language pickers (English unless set), the explicit content and the websites a new recording starts on (none unless set); and the account currency.';
 
 --
 -- Name: name_files(jsonb); Type: FUNCTION; Schema: api; Owner: -
@@ -2897,6 +2958,13 @@ BEGIN
      AND t.theme_id <> ALL (coalesce(NEW.theme_ids, '{}'::integer[]));
   INSERT INTO music.recording_theme (recording_id, theme_id)
   SELECT _id, unnest(coalesce(NEW.theme_ids, '{}'::integer[]))
+      ON CONFLICT DO NOTHING;
+
+  DELETE FROM music.recording_website w
+   WHERE w.recording_id = _id
+     AND w.website_id <> ALL (coalesce(NEW.website_ids, '{}'::integer[]));
+  INSERT INTO music.recording_website (recording_id, website_id)
+  SELECT _id, unnest(coalesce(NEW.website_ids, '{}'::integer[]))
       ON CONFLICT DO NOTHING;
 
   PERFORM music.sync_documents('recording_document', 'recording_id', _id,
@@ -4604,6 +4672,41 @@ CREATE FUNCTION api.search(api.vocal_type) RETURNS tsvector
 COMMENT ON FUNCTION api.search(api.vocal_type) IS 'The name, for search=fts(fold).term:*.';
 
 --
+-- Name: website; Type: VIEW; Schema: api; Owner: -
+--
+
+CREATE VIEW api.website WITH (security_invoker='true') AS
+ SELECT id,
+    name,
+    url,
+    ( SELECT (count(*))::integer AS count
+           FROM music.recording_website rw
+          WHERE (rw.website_id = w.id)) AS recording_count,
+    created_at,
+    updated_at
+   FROM music.website w;
+
+--
+-- Name: VIEW website; Type: COMMENT; Schema: api; Owner: -
+--
+
+COMMENT ON VIEW api.website IS 'The account''s websites. Insert or update name and url; recording_count is computed.';
+
+--
+-- Name: search(api.website); Type: FUNCTION; Schema: api; Owner: -
+--
+
+CREATE FUNCTION api.search(api.website) RETURNS tsvector
+    LANGUAGE sql STABLE
+    AS $_$ SELECT music.search_doc($1.name, $1.url) $_$;
+
+--
+-- Name: FUNCTION search(api.website); Type: COMMENT; Schema: api; Owner: -
+--
+
+COMMENT ON FUNCTION api.search(api.website) IS 'The name and address, for search=fts(fold).term:*.';
+
+--
 -- Name: set_account_mail_password(text); Type: FUNCTION; Schema: api; Owner: -
 --
 
@@ -5265,6 +5368,8 @@ CREATE FUNCTION music.change_names(p_row jsonb) RETURNS jsonb
           THEN (SELECT m.name FROM music.mood m WHERE m.id = e.value::integer)
         WHEN e.key = 'theme_id'
           THEN (SELECT t.name FROM music.theme t WHERE t.id = e.value::integer)
+        WHEN e.key = 'website_id'
+          THEN (SELECT w.name FROM music.website w WHERE w.id = e.value::integer)
         WHEN e.key = 'status_id'
           THEN (SELECT s.name FROM music.asset_status s WHERE s.id = e.value::integer)
         WHEN e.key = 'vocal_type_id'
@@ -5328,6 +5433,7 @@ CREATE FUNCTION music.change_row_label(p_table text, p_row jsonb, p_names jsonb)
     WHEN p_table = 'recording_genre' THEN p_names->>('genre_id:' || (p_row->>'genre_id'))
     WHEN p_table = 'recording_mood' THEN p_names->>('mood_id:' || (p_row->>'mood_id'))
     WHEN p_table = 'recording_theme' THEN p_names->>('theme_id:' || (p_row->>'theme_id'))
+    WHEN p_table = 'recording_website' THEN p_names->>('website_id:' || (p_row->>'website_id'))
     WHEN p_table LIKE '%\_document' THEN p_names->>('document_id:' || (p_row->>'document_id'))
     WHEN p_table = 'audio_file' THEN coalesce(p_row->>'file_name', p_row->>'title')
     WHEN p_table = 'contact_email' THEN p_row->>'email'
@@ -6582,6 +6688,20 @@ CREATE FUNCTION music.own_transaction_category(p_id integer) RETURNS boolean
 --
 
 COMMENT ON FUNCTION music.own_transaction_category(p_id integer) IS 'True when the category row is visible to the caller, which row security limits to the signed-in account and a role with money.view. False for null.';
+
+--
+-- Name: own_website(integer); Type: FUNCTION; Schema: music; Owner: -
+--
+
+CREATE FUNCTION music.own_website(p_id integer) RETURNS boolean
+    LANGUAGE sql STABLE PARALLEL SAFE
+    AS $$ SELECT EXISTS (SELECT 1 FROM music.website WHERE id = p_id) $$;
+
+--
+-- Name: FUNCTION own_website(p_id integer); Type: COMMENT; Schema: music; Owner: -
+--
+
+COMMENT ON FUNCTION music.own_website(p_id integer) IS 'True when the website row is visible to the caller, which row security limits to the signed-in account. False for null.';
 
 --
 -- Name: party_name(integer, integer); Type: FUNCTION; Schema: music; Owner: -
@@ -8825,6 +8945,7 @@ CREATE TABLE music.user_preference (
     country_code music.iso_3166_alpha2,
     language_codes text[],
     parental_warning text,
+    website_ids integer[],
     CONSTRAINT user_preference_language_codes CHECK ((array_to_string(language_codes, ','::text) ~ '^([a-z]{2,3}(,|$))*$'::text)),
     CONSTRAINT user_preference_parental_warning CHECK ((parental_warning = ANY (ARRAY['Explicit'::text, 'NotExplicit'::text, 'ExplicitContentEdited'::text])))
 );
@@ -8850,6 +8971,12 @@ COMMENT ON COLUMN music.user_preference.language_codes IS 'Languages listed firs
 COMMENT ON COLUMN music.user_preference.parental_warning IS 'The explicit content value a new recording starts on, as recording.parental_warning: Explicit, NotExplicit or ExplicitContentEdited. Blank leaves new recordings unset.';
 
 --
+-- Name: COLUMN user_preference.website_ids; Type: COMMENT; Schema: music; Owner: -
+--
+
+COMMENT ON COLUMN music.user_preference.website_ids IS 'The websites a new recording starts on, as music.website ids. A deleted website is dropped from what api.me returns.';
+
+--
 -- Name: user_preference; Type: VIEW; Schema: api; Owner: -
 --
 
@@ -8857,7 +8984,8 @@ CREATE VIEW api.user_preference WITH (security_invoker='true') AS
  SELECT user_id AS id,
     country_code,
     language_codes,
-    parental_warning
+    parental_warning,
+    website_ids
    FROM music.user_preference
   WHERE (user_id = music.current_app_user());
 
@@ -9426,6 +9554,19 @@ ALTER TABLE music.vocal_type ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
 );
 
 --
+-- Name: website_id_seq; Type: SEQUENCE; Schema: music; Owner: -
+--
+
+ALTER TABLE music.website ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME music.website_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+--
 -- Name: account_mail account_mail_pkey; Type: CONSTRAINT; Schema: music; Owner: -
 --
 
@@ -9862,6 +10003,13 @@ ALTER TABLE ONLY music.recording_theme
     ADD CONSTRAINT recording_theme_pkey PRIMARY KEY (recording_id, theme_id);
 
 --
+-- Name: recording_website recording_website_pkey; Type: CONSTRAINT; Schema: music; Owner: -
+--
+
+ALTER TABLE ONLY music.recording_website
+    ADD CONSTRAINT recording_website_pkey PRIMARY KEY (recording_id, website_id);
+
+--
 -- Name: release_artist release_artist_pkey; Type: CONSTRAINT; Schema: music; Owner: -
 --
 
@@ -10147,6 +10295,13 @@ ALTER TABLE ONLY music.vocabulary
 
 ALTER TABLE ONLY music.vocal_type
     ADD CONSTRAINT vocal_type_pkey PRIMARY KEY (id);
+
+--
+-- Name: website website_pkey; Type: CONSTRAINT; Schema: music; Owner: -
+--
+
+ALTER TABLE ONLY music.website
+    ADD CONSTRAINT website_pkey PRIMARY KEY (id);
 
 --
 -- Name: login_failure_email_idx; Type: INDEX; Schema: auth; Owner: -
@@ -10641,6 +10796,12 @@ CREATE INDEX recording_status_id_idx ON music.recording USING btree (status_id);
 CREATE INDEX recording_theme_theme_id_idx ON music.recording_theme USING btree (theme_id);
 
 --
+-- Name: recording_website_website_id_idx; Type: INDEX; Schema: music; Owner: -
+--
+
+CREATE INDEX recording_website_website_id_idx ON music.recording_website USING btree (website_id);
+
+--
 -- Name: release_distribution_release_idx; Type: INDEX; Schema: music; Owner: -
 --
 
@@ -10933,6 +11094,24 @@ CREATE UNIQUE INDEX vocal_type_name_key ON music.vocal_type USING btree (lower(n
 --
 
 COMMENT ON INDEX music.vocal_type_name_key IS 'Names are unique regardless of case, so Rock and rock cannot both exist.';
+
+--
+-- Name: website_account_id_idx; Type: INDEX; Schema: music; Owner: -
+--
+
+CREATE INDEX website_account_id_idx ON music.website USING btree (account_id);
+
+--
+-- Name: website_name_unique; Type: INDEX; Schema: music; Owner: -
+--
+
+CREATE UNIQUE INDEX website_name_unique ON music.website USING btree (account_id, lower(name));
+
+--
+-- Name: website_url_unique; Type: INDEX; Schema: music; Owner: -
+--
+
+CREATE UNIQUE INDEX website_url_unique ON music.website USING btree (account_id, url);
 
 --
 -- Name: account_invite account_invite_del; Type: TRIGGER; Schema: api; Owner: -
@@ -11469,6 +11648,12 @@ CREATE TRIGGER change_log_delete BEFORE DELETE ON music.recording_song FOR EACH 
 CREATE TRIGGER change_log_delete BEFORE DELETE ON music.recording_theme FOR EACH ROW EXECUTE FUNCTION music.log_change('recording', 'recording_id');
 
 --
+-- Name: recording_website change_log_delete; Type: TRIGGER; Schema: music; Owner: -
+--
+
+CREATE TRIGGER change_log_delete BEFORE DELETE ON music.recording_website FOR EACH ROW EXECUTE FUNCTION music.log_change('recording', 'recording_id');
+
+--
 -- Name: release change_log_delete; Type: TRIGGER; Schema: music; Owner: -
 --
 
@@ -11673,6 +11858,12 @@ CREATE TRIGGER change_log_insert AFTER INSERT ON music.recording_song FOR EACH R
 CREATE TRIGGER change_log_insert AFTER INSERT ON music.recording_theme FOR EACH ROW EXECUTE FUNCTION music.log_change('recording', 'recording_id');
 
 --
+-- Name: recording_website change_log_insert; Type: TRIGGER; Schema: music; Owner: -
+--
+
+CREATE TRIGGER change_log_insert AFTER INSERT ON music.recording_website FOR EACH ROW EXECUTE FUNCTION music.log_change('recording', 'recording_id');
+
+--
 -- Name: release change_log_insert; Type: TRIGGER; Schema: music; Owner: -
 --
 
@@ -11875,6 +12066,12 @@ CREATE TRIGGER change_log_update AFTER UPDATE ON music.recording_song FOR EACH R
 --
 
 CREATE TRIGGER change_log_update AFTER UPDATE ON music.recording_theme FOR EACH ROW WHEN ((old.* IS DISTINCT FROM new.*)) EXECUTE FUNCTION music.log_change('recording', 'recording_id');
+
+--
+-- Name: recording_website change_log_update; Type: TRIGGER; Schema: music; Owner: -
+--
+
+CREATE TRIGGER change_log_update AFTER UPDATE ON music.recording_website FOR EACH ROW WHEN ((old.* IS DISTINCT FROM new.*)) EXECUTE FUNCTION music.log_change('recording', 'recording_id');
 
 --
 -- Name: release change_log_update; Type: TRIGGER; Schema: music; Owner: -
@@ -12231,6 +12428,12 @@ CREATE TRIGGER recording_theme_edit_permission BEFORE INSERT OR DELETE OR UPDATE
 CREATE TRIGGER recording_touch BEFORE UPDATE ON music.recording FOR EACH ROW EXECUTE FUNCTION music.set_updated_at();
 
 --
+-- Name: recording_website recording_website_edit_permission; Type: TRIGGER; Schema: music; Owner: -
+--
+
+CREATE TRIGGER recording_website_edit_permission BEFORE INSERT OR DELETE OR UPDATE ON music.recording_website FOR EACH STATEMENT EXECUTE FUNCTION music.require_permission('catalog.edit');
+
+--
 -- Name: release_artist release_artist_edit_permission; Type: TRIGGER; Schema: music; Owner: -
 --
 
@@ -12475,6 +12678,24 @@ CREATE TRIGGER vocabulary_site_admin BEFORE INSERT OR DELETE OR UPDATE ON music.
 --
 
 CREATE TRIGGER vocal_type_site_admin BEFORE INSERT OR DELETE OR UPDATE ON music.vocal_type FOR EACH STATEMENT EXECUTE FUNCTION music.require_site_admin();
+
+--
+-- Name: website website_delete_permission; Type: TRIGGER; Schema: music; Owner: -
+--
+
+CREATE TRIGGER website_delete_permission BEFORE DELETE ON music.website FOR EACH STATEMENT EXECUTE FUNCTION music.require_permission('catalog.delete');
+
+--
+-- Name: website website_edit_permission; Type: TRIGGER; Schema: music; Owner: -
+--
+
+CREATE TRIGGER website_edit_permission BEFORE INSERT OR UPDATE ON music.website FOR EACH STATEMENT EXECUTE FUNCTION music.require_permission('catalog.edit');
+
+--
+-- Name: website website_touch; Type: TRIGGER; Schema: music; Owner: -
+--
+
+CREATE TRIGGER website_touch BEFORE UPDATE ON music.website FOR EACH ROW EXECUTE FUNCTION music.set_updated_at();
 
 --
 -- Name: account_mail account_mail_account_id_fkey; Type: FK CONSTRAINT; Schema: music; Owner: -
@@ -12995,6 +13216,20 @@ ALTER TABLE ONLY music.recording
     ADD CONSTRAINT recording_vocal_type_id_fkey FOREIGN KEY (vocal_type_id) REFERENCES music.vocal_type(id);
 
 --
+-- Name: recording_website recording_website_recording_id_fkey; Type: FK CONSTRAINT; Schema: music; Owner: -
+--
+
+ALTER TABLE ONLY music.recording_website
+    ADD CONSTRAINT recording_website_recording_id_fkey FOREIGN KEY (recording_id) REFERENCES music.recording(id) ON DELETE CASCADE;
+
+--
+-- Name: recording_website recording_website_website_id_fkey; Type: FK CONSTRAINT; Schema: music; Owner: -
+--
+
+ALTER TABLE ONLY music.recording_website
+    ADD CONSTRAINT recording_website_website_id_fkey FOREIGN KEY (website_id) REFERENCES music.website(id) ON DELETE CASCADE;
+
+--
 -- Name: release release_account_id_fkey; Type: FK CONSTRAINT; Schema: music; Owner: -
 --
 
@@ -13455,6 +13690,13 @@ ALTER TABLE ONLY music.user_preference
 
 ALTER TABLE ONLY music.user_preference
     ADD CONSTRAINT user_preference_user_id_fkey FOREIGN KEY (user_id) REFERENCES music.user_account(id) ON DELETE CASCADE;
+
+--
+-- Name: website website_account_id_fkey; Type: FK CONSTRAINT; Schema: music; Owner: -
+--
+
+ALTER TABLE ONLY music.website
+    ADD CONSTRAINT website_account_id_fkey FOREIGN KEY (account_id) REFERENCES music.account(id) ON DELETE CASCADE;
 
 --
 -- Name: account; Type: ROW SECURITY; Schema: music; Owner: -
@@ -14095,6 +14337,24 @@ CREATE POLICY recording_upload ON music.recording FOR SELECT TO mamupload USING 
 COMMENT ON POLICY recording_upload ON music.recording IS 'mam-upload has no request token in the database; it filters by account itself, and sweep reads every account.';
 
 --
+-- Name: recording_website; Type: ROW SECURITY; Schema: music; Owner: -
+--
+
+ALTER TABLE music.recording_website ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: recording_website recording_website_account; Type: POLICY; Schema: music; Owner: -
+--
+
+CREATE POLICY recording_website_account ON music.recording_website USING (music.own_recording(recording_id)) WITH CHECK ((music.own_recording(recording_id) AND music.own_website(website_id)));
+
+--
+-- Name: POLICY recording_website_account ON recording_website; Type: COMMENT; Schema: music; Owner: -
+--
+
+COMMENT ON POLICY recording_website_account ON music.recording_website IS 'Visible through its parent row''s account; on write, every linked record must be in the same account.';
+
+--
 -- Name: release; Type: ROW SECURITY; Schema: music; Owner: -
 --
 
@@ -14512,6 +14772,24 @@ CREATE POLICY user_preference_own ON music.user_preference USING ((user_id = ( S
 COMMENT ON POLICY user_preference_own ON music.user_preference IS 'Each user sees and writes only their own row.';
 
 --
+-- Name: website; Type: ROW SECURITY; Schema: music; Owner: -
+--
+
+ALTER TABLE music.website ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: website website_account; Type: POLICY; Schema: music; Owner: -
+--
+
+CREATE POLICY website_account ON music.website USING ((account_id = ( SELECT music.current_account() AS current_account))) WITH CHECK ((account_id = ( SELECT music.current_account() AS current_account)));
+
+--
+-- Name: POLICY website_account ON website; Type: COMMENT; Schema: music; Owner: -
+--
+
+COMMENT ON POLICY website_account ON music.website IS 'Rows of the account in the request token.';
+
+--
 -- Name: SCHEMA api; Type: ACL; Schema: -; Owner: -
 --
 
@@ -14780,6 +15058,12 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE music.recording_song TO app_user;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE music.recording_theme TO app_user;
 
 --
+-- Name: TABLE recording_website; Type: ACL; Schema: music; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE music.recording_website TO app_user;
+
+--
 -- Name: TABLE song; Type: ACL; Schema: music; Owner: -
 --
 
@@ -14790,6 +15074,12 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE music.song TO app_user;
 --
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE music.theme TO app_user;
+
+--
+-- Name: TABLE website; Type: ACL; Schema: music; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE music.website TO app_user;
 
 --
 -- Name: TABLE recording; Type: ACL; Schema: api; Owner: -
@@ -15327,6 +15617,18 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE api.vocal_type TO app_user;
 GRANT ALL ON FUNCTION api.search(api.vocal_type) TO app_user;
 
 --
+-- Name: TABLE website; Type: ACL; Schema: api; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE api.website TO app_user;
+
+--
+-- Name: FUNCTION search(api.website); Type: ACL; Schema: api; Owner: -
+--
+
+GRANT ALL ON FUNCTION api.search(api.website) TO app_user;
+
+--
 -- Name: FUNCTION set_account_mail_password(password text); Type: ACL; Schema: api; Owner: -
 --
 
@@ -15478,6 +15780,12 @@ GRANT ALL ON FUNCTION music.own_transaction(p_id integer) TO app_user;
 --
 
 GRANT ALL ON FUNCTION music.own_transaction_category(p_id integer) TO app_user;
+
+--
+-- Name: FUNCTION own_website(p_id integer); Type: ACL; Schema: music; Owner: -
+--
+
+GRANT ALL ON FUNCTION music.own_website(p_id integer) TO app_user;
 
 --
 -- Name: FUNCTION party_name(p_contact_id integer, p_organization_id integer); Type: ACL; Schema: music; Owner: -
@@ -16291,6 +16599,12 @@ GRANT USAGE ON SEQUENCE music.transaction_split_id_seq TO app_user;
 --
 
 GRANT USAGE ON SEQUENCE music.vocal_type_id_seq TO app_user;
+
+--
+-- Name: SEQUENCE website_id_seq; Type: ACL; Schema: music; Owner: -
+--
+
+GRANT USAGE ON SEQUENCE music.website_id_seq TO app_user;
 
 --
 -- Name: DEFAULT PRIVILEGES FOR TABLES; Type: DEFAULT ACL; Schema: api; Owner: -

@@ -22,6 +22,7 @@ const TABLES = {
   recording_genre: 'Genre',
   recording_mood: 'Mood',
   recording_theme: 'Theme',
+  recording_website: 'Website',
   recording_document: 'Document',
   audio_file: 'Audio file',
   release: 'Release',

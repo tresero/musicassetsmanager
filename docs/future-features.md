@@ -138,7 +138,8 @@ the vocabulary table and emit a document per entity.
 ### Public catalog site
 
 Astro consuming the same API through a restricted anonymous role. Artist pages,
-release pages, and a browsable catalog for sync pitching.
+release pages, and a browsable catalog for sync pitching. Each site builds from
+the recordings put on it under Settings > Websites (#90).
 
 ### Row-level security policies
 
@@ -236,3 +237,4 @@ sharing layer, not a network.
 | 2026-11-15 | Recording matching and transactions built; general ledger excludes expenses no longer. |
 | 2026-11-22 | Contracts: reversion belongs to the deal (#69); reversion fields dropped from songs. |
 | 2026-11-22 | Sessions for ERN and RIN noted under DDEX delivery (#42). |
+| 2026-12-03 | Public catalog site builds from Settings > Websites (#90). |

@@ -22,7 +22,8 @@ import {
 } from './shared';
 import { ChangeHistory } from './changeHistory';
 import { RecordingLyricsInput } from './recordingLyrics';
-import { useDefaultParentalWarning } from '../permissions';
+import { useDefaultParentalWarning, useDefaultWebsites } from '../permissions';
+import { WebsitesInput } from './website';
 import { ListActions } from './listActions';
 
 const filters = [
@@ -74,7 +75,7 @@ const hiddenColumns = [
   'song_titles', 'bpm', 'tempo', 'key_signature', 'language_name',
   'is_instrumental', 'is_cover', 'multitracks_available', 'parental_warning',
   'easy_clear', 'pitch_contact_used', 'p_line', 'owner_total',
-  'recorded_country', 'theme_names',
+  'recorded_country', 'theme_names', 'website_names',
   'created_at', 'updated_at',
 ];
 
@@ -93,6 +94,7 @@ const RecordingList = () => (
       <DataTable.NumberCol source="bpm" label="BPM" />
       <DataTable.Col source="tempo" />
       <DataTable.Col source="theme_names" label="Themes" disableSort />
+      <DataTable.Col source="website_names" label="Websites" disableSort />
       <DataTable.Col source="key_signature" label="Key" />
       <DataTable.Col source="language_name" label="Language" />
       <DataTable.Col source="is_instrumental" label="Instrumental" field={BooleanField} />
@@ -193,6 +195,7 @@ const RecordingForm = () => (
                  helperText="Words a search should find that the lists don't cover, such as a genre or mood that isn't listed" />
       <TextInput source="sounds_like" label="Sounds like" fullWidth
                  helperText="Artists or tracks it sounds like, as a music supervisor would put it" />
+      <RecordingWebsitesInput />
     </TabbedForm.Tab>
 
     <TabbedForm.Tab label="Artists">
@@ -344,6 +347,12 @@ const PerformedCountryInput = () => {
   );
 };
 
+// A new recording starts on the websites chosen in My settings.
+const RecordingWebsitesInput = () => (
+  <WebsitesInput defaultValue={useDefaultWebsites()}
+                 helperText="The sites this recording appears on. Add sites under Settings > Websites; set the ones new recordings start on in My settings." />
+);
+
 // performed_in on each credit is computed (own country, else the recording's).
 const stripCredit = ({ performed_in, ...credit }) => credit;
 
@@ -351,7 +360,7 @@ const strip = ({ duration_display, owner_total, p_line, featured_total, pitch_co
                  pitch_contact_used, has_pitch_contact,
                  one_stop, one_stop_reason, language_used,
                  artist_names, song_titles, status_name, language_name, copyright_status,
-                 theme_names, created_at, updated_at, ...rest }) =>
+                 theme_names, website_names, created_at, updated_at, ...rest }) =>
   (rest.credits ? { ...rest, credits: rest.credits.map(stripCredit) } : rest);
 
 export default {

@@ -22,6 +22,16 @@ describe('explainDbError', () => {
     expect(e.body.errors).toEqual({ isrc: 'Another recording already has this ISRC' });
   });
 
+  test('a website listed twice marks its name or address', () => {
+    const dup = (c) => explainDbError('website',
+      refused(`duplicate key value violates unique constraint "${c}"`, '23505')).body.errors;
+    expect(dup('website_name_unique')).toEqual({ name: 'Another website already has this name' });
+    expect(dup('website_url_unique')).toEqual({ url: 'Another website already has this address' });
+    expect(explainDbError('website',
+      refused('value for domain music.web_url violates check constraint "url_format"')).body.errors)
+      .toEqual({ url: 'An address starts with https:// or http://' });
+  });
+
   test('the field can differ by resource', () => {
     const msg = 'value for domain music.isni_number violates check constraint "isni_format"';
     expect(explainDbError('artist', refused(msg)).body.errors).toEqual({ isni_own: M.isniShape });

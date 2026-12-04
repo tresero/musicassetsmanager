@@ -33,6 +33,9 @@ export const useFirstLanguages = () => usePermissions().permissions?.languages ?
 // when unset.
 export const useDefaultParentalWarning = () => usePermissions().permissions?.parental_warning ?? null;
 
+// The websites a new recording starts on, from My settings; none when unset.
+export const useDefaultWebsites = () => usePermissions().permissions?.websites ?? [];
+
 // The currency the account reports in, from Currency under Money.
 export const useAccountCurrency = () => usePermissions().permissions?.currency ?? 'USD';
 

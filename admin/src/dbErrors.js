@@ -32,6 +32,9 @@ const CONSTRAINTS = {
   account_mail_port_check: { field: 'smtp_port', message: 'A port is a number from 1 to 65535, usually 587 or 465' },
   account_mail_security_check: { field: 'smtp_security', message: 'Choose STARTTLS or SSL/TLS' },
   account_mail_business_address_check: { field: 'from_address', message: 'Use an address at your own domain. Personal addresses such as Gmail, iCloud or Outlook.com cannot send from the app' },
+  website_name_unique: { field: 'name', message: 'Another website already has this name' },
+  website_url_unique: { field: 'url', message: 'Another website already has this address' },
+  url_format: { field: { website: 'url' }, message: 'An address starts with https:// or http://' },
   account_mail_service_check: { field: 'smtp_host', message: 'That is a mailbox server (Google Workspace, Microsoft 365 and the like), which cannot send in bulk. Use a sending service such as Amazon SES' },
 };
 
