@@ -1,4 +1,5 @@
 import { createSHA256 } from 'hash-wasm';
+import { requireSession } from '../session';
 
 const CHUNK = 8 * 1024 * 1024;
 
@@ -37,6 +38,7 @@ export const uploadFile = async (file, { kind, onHashProgress, onUploadProgress 
       sha256,
     }),
   });
+  requireSession(res);
   if (!res.ok) throw new Error(await res.text());
   const plan = await res.json();
 
@@ -69,6 +71,7 @@ export const fileUrl = async (key, name) => {
   const res = await fetch(`/upload/download?${q}`, {
     headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
   });
+  requireSession(res);
   if (!res.ok) throw new Error(await res.text());
   const { url } = await res.json();
   return url;
@@ -86,6 +89,7 @@ export const zipUrl = async (recordingId, kind) => {
     },
     body: JSON.stringify({ recording_id: recordingId, kind }),
   });
+  requireSession(res);
   if (!res.ok) throw new Error(await res.text());
   const { url } = await res.json();
   return url;
@@ -98,6 +102,7 @@ export const sendTestMail = async () => {
     method: 'POST',
     headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
   });
+  requireSession(res);
   if (!res.ok) {
     const body = await res.json().catch(() => null);
     throw new Error(body?.message || 'The test email could not be sent');
@@ -116,6 +121,7 @@ export const sendMail = async (body) => {
     },
     body: JSON.stringify(body),
   });
+  requireSession(res);
   if (!res.ok) {
     const err = await res.json().catch(() => null);
     throw new Error(err?.message || 'The email could not be sent');
