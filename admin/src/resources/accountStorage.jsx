@@ -1,11 +1,10 @@
 import { useState } from 'react';
 import {
-  List, Datagrid, TextField, BooleanField,
-  Edit, Create, SimpleForm, TextInput, SelectInput,
-  useRecordContext, useNotify, useRefresh, useGetOne,
+  EditBase, CreateBase, SimpleForm, TextInput, SelectInput, Toolbar, SaveButton,
+  useRecordContext, useNotify, useRefresh, useGetOne, useGetList,
 } from 'react-admin';
-import { Button, TextField as MuiTextField, Stack, Alert } from '@mui/material';
-import { EditToolbar } from './formToolbar';
+import { Navigate } from 'react-router';
+import { Alert, Button, CircularProgress, Stack, TextField as MuiTextField } from '@mui/material';
 import { useIsSiteAdmin } from '../permissions';
 
 const kinds = [
@@ -76,18 +75,6 @@ const SecretKeyField = () => {
   );
 };
 
-const StorageList = () => (
-  <List title="Storage settings">
-    <Datagrid rowClick="edit">
-      <TextField source="kind" label="Backend" />
-      <TextField source="endpoint" emptyText="—" />
-      <TextField source="bucket" emptyText="—" />
-      <TextField source="base_path" label="Path" emptyText="—" />
-      <BooleanField source="key_set" label="Key" />
-    </Datagrid>
-  </List>
-);
-
 // Local disk is offered to the site admin, to every account when the
 // allow_local_storage site setting is on, and to storage already on it. The
 // database refuses any other switch to Local.
@@ -138,26 +125,41 @@ const StorageFields = () => {
 };
 
 const StorageEditForm = () => (
-  <SimpleForm toolbar={<EditToolbar />}>
+  <SimpleForm toolbar={<Toolbar><SaveButton /></Toolbar>}>
     <StorageFields />
     <SecretKeyField />
   </SimpleForm>
 );
 
 const StorageCreateForm = () => (
-  <SimpleForm>
+  <SimpleForm toolbar={<Toolbar><SaveButton /></Toolbar>}>
     <StorageFields />
     <Alert severity="info" sx={{ width: '100%' }}>
-      Save first, then add the secret key on the edit screen.
+      Save first, then add the secret key here.
     </Alert>
   </SimpleForm>
 );
 
 const strip = ({ key_set, ...rest }) => rest;
 
+// The account's one storage row, a section of Account settings
+// (accountSettings.jsx): its form, or the form to make it when the account
+// has none yet. The secret key is saved apart from the form.
+export const StorageSection = () => {
+  const { data, isPending, refetch } = useGetList('account_storage', { pagination: { page: 1, perPage: 1 } });
+  const notify = useNotify();
+  if (isPending) return <CircularProgress size={24} />;
+  const row = data?.[0];
+  const saved = { onSuccess: () => { notify('Storage saved'); refetch(); } };
+  return row
+    ? <EditBase resource="account_storage" id={row.id} transform={strip} mutationMode="pessimistic"
+                redirect={false} mutationOptions={saved}><StorageEditForm /></EditBase>
+    : <CreateBase resource="account_storage" transform={strip} redirect={false}
+                  mutationOptions={saved}><StorageCreateForm /></CreateBase>;
+};
+
+// The old address opens the section in Account settings.
 export default {
-  list: StorageList,
-  edit: () => <Edit transform={strip} mutationMode="pessimistic"><StorageEditForm /></Edit>,
-  create: () => <Create transform={strip}><StorageCreateForm /></Create>,
+  list: () => <Navigate to="/settings#storage" replace />,
   recordRepresentation: 'kind',
 };

@@ -6,6 +6,8 @@ import { i18nProvider } from './i18n';
 import { AppLayout } from './AppMenu';
 import { can } from './permissions';
 import AcceptInvite from './AcceptInvite';
+import { AskPage } from './ask/AskPage';
+import AccountSettingsPage from './resources/accountSettings';
 
 import song from './resources/song';
 import recording from './resources/recording';
@@ -163,6 +165,10 @@ export default function App() {
       <Resource name="permission" recordRepresentation="description" />
       {permissions?.site_admin && <Resource name="site_account" {...siteAccount} />}
       <Resource name="site_setting" {...(permissions?.site_admin ? siteSetting : {})} />
+      <CustomRoutes>
+        <Route path="/questions" element={<AskPage />} />
+        <Route path="/settings" element={<AccountSettingsPage />} />
+      </CustomRoutes>
       <CustomRoutes noLayout>
         <Route path="/accept-invite" element={<AcceptInvite />} />
       </CustomRoutes>

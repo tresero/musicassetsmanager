@@ -292,8 +292,8 @@ statements from the payer mark the same work on their own (see
 [faq.md](faq.md)). A work number made only of zeros, as BMI sends for such
 lines, is stored as none.
 
-The account's currency is set under **Money > Currency**, a page with Save and
-Cancel, before the first
+The account's currency is set under **Settings > Account settings**, Currency,
+before the first
 statement; it cannot change once statements are imported or transactions
 entered. A statement in
 another currency records what it paid in the account's currency, and its lines
@@ -350,6 +350,22 @@ transactions needs money.view and entering them money.edit.
   artists that were deleted, who deleted them and when, with their last
   values and the writers, publishers, credits and other rows that went with
   them, so a record deleted by mistake can be entered again.
+
+## Questions
+
+**Ask**, at the top of the menu, answers a question about the account's data
+asked in plain English (#71). ask-db has a model write one SQL query from the
+views' descriptions and the account's corrections, runs it, and shows the
+answer as a table, with the query under it. The model is picked for each
+question, Opus unless another is chosen; Free only narrows the list to free
+models, and models that train on what they are sent are marked. The query
+runs as the signed-in user, read-only, on the account's own rows, and is
+stopped after 15 seconds. Users, keys and settings are left out of what the
+model sees. An answer sorts by column, totals its money columns and
+downloads as CSV. A query can be saved as a named question and run again
+without the model, at no cost (catalog.edit to save, catalog.delete to
+delete). A correction, a note such as "a cover is a recording, not a song",
+goes with every later question until it is turned off.
 
 ## Change history
 
@@ -410,15 +426,19 @@ needs catalog.edit, deleting catalog.delete. The sites are meant to be built
 from the catalog later, such as a static site that reads its recordings
 through the API (#90).
 
-**Pitch settings** holds the default pitch contact, used by any recording that
-has no contact of its own. A new person can be added from the picker.
-Storage and pitch settings belong to the account. The Recordings list can be filtered to recordings
+**Account settings** is one page for the account's Storage, Currency, Email
+sending and Pitch, each section with its own Save. A section shows to the
+roles that can change it: settings.edit for Storage, Email sending and Pitch,
+and Currency to those who see the money, saved with money.edit. The old
+addresses of those pages open their section. Pitch holds the default pitch
+contact, used by any recording that has no contact of its own. A new person
+can be added from the picker. The Recordings list can be filtered to recordings
 that resolve to nobody, which would go out with nobody to call.
 
 ## Email
 
 Email from the app goes out through the account's sending service, set up
-under **Settings > Email sending** by a role that edits settings: Amazon SES
+under **Settings > Account settings**, Email sending, by a role that edits settings: Amazon SES
 or a service like it (Postmark, Mailgun, SendGrid, Brevo, SMTP2GO, each one
 click to fill in), reached over SMTP, with the address and name to send from.
 Email comes from that address with the user who sent it as Reply-To, so
@@ -452,11 +472,12 @@ person and company it went to, and on each document it attached.
 ## Storage
 
 Files are stored in S3-compatible object storage or on local disk, chosen per
-account. Uploads go straight from the browser to the bucket. Each file is named
+account under Account settings, Storage. Uploads go straight from the browser to the bucket. Each file is named
 by the hash of its contents, so the same file uploaded again is not stored
 twice, and a nightly sweep deletes stored files nothing refers to. Local disk
 is offered only to the site admin's account unless the site admin allows it for
-every account in Site settings. See [file-storage.md](file-storage.md).
+every account in **Settings > Site settings**, which opens straight on its
+form. See [file-storage.md](file-storage.md).
 
 ## Accounts
 
@@ -550,7 +571,7 @@ a document or a release, does not sort.
   still opens it and changes to the current name, so old links and bookmarks
   keep working (#60).
 - An empty Songs, Recordings or Releases list says to set up Storage and
-  Pitch settings before adding the catalog, to those who can (#35).
+  Pitch in Account settings before adding the catalog, to those who can (#35).
 
 ## Revision history
 
@@ -621,3 +642,4 @@ a document or a release, does not sort.
 | 2026-11-23 | Email through the account's sending service only (SES and the like); mailbox providers refused (#70). |
 | 2026-12-02 | Imported transactions keep their original row. |
 | 2026-12-03 | Websites on recordings, and the websites new recordings start on (#90). |
+| 2026-12-22 | Ask: questions in plain English (#71). Account settings: storage, currency, email sending and pitch on one page. Site settings opens on its form. |

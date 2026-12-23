@@ -61,7 +61,7 @@ Local disk is the server's own disk, so by default only the site admin's
 account may choose it. The site admin turns on "Let accounts store files on
 this server's disk" in Settings, Site settings to offer it to every account.
 While it is off, the database refuses any other account's switch to Local, and
-the Storage page does not offer it. An account already on Local keeps it.
+the Storage section of Account settings does not offer it. An account already on Local keeps it.
 
 ## Files are named by their contents
 
@@ -151,3 +151,4 @@ earn its place when one database holds credentials for many clients.
 | 2026-11-11 | A deleted account's files are left in its storage; added this history |
 | 2026-11-11 | Only the site admin's account uses Local disk unless the site setting allows it (#39) |
 | 2026-11-13 | Imported statement files kept under `statements/`, which the sweep checks |
+| 2026-12-22 | Storage is a section of Account settings |

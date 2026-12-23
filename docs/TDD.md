@@ -171,8 +171,25 @@ admin's.
   list." for a user who is not the site admin, the genre, mood and theme
   pickers with the Keywords hint instead, and "Type it and choose Create" for
   the site admin; a row picker with helperText={false} shows none.
-- An empty Songs list shows the Storage and Pitch settings links to an Owner
+- An empty Songs list shows the Storage and Pitch links (to Account settings) to an Owner
   and only the Create button to an Editor.
+
+## Questions (#71)
+
+- `ask_schema` describes the catalog views (the todo in `db/tests/ask.sql`;
+  waits on their `COMMENT ON`).
+- The Ask page: a 401 from `/ask` says to sign in again; Save shows only with
+  catalog.edit and Delete only with catalog.delete; a saved question runs
+  through `api.ask_run` without calling `/ask`.
+
+## Account settings
+
+- An Owner sees Storage, Currency, Email sending and Pitch; a role with
+  money.view but not settings.edit sees only Currency; a role with neither
+  sees the message that its role doesn't change the account's settings.
+- `/account_mail`, `/account_storage`, `/pitch_setting` and
+  `/account_setting` open `/settings` at their section.
+- Saving one section leaves the others' unsaved edits alone.
 
 ## Artists from people (#30)
 
@@ -416,3 +433,4 @@ admin's.
 | 2026-11-23 | The Email dialog for documents (#70) |
 | 2026-11-23 | Email through the account's sending service (#70) |
 | 2026-12-03 | Websites (#90) |
+| 2026-12-22 | Questions (#71); Account settings |

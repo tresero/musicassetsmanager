@@ -1,18 +1,9 @@
 import {
-  List, Datagrid, ReferenceField, Edit, Create, SimpleForm, Toolbar, SaveButton,
+  EditBase, CreateBase, SimpleForm, Toolbar, SaveButton, useGetList, useNotify,
 } from 'react-admin';
-import { Alert } from '@mui/material';
+import { Navigate } from 'react-router';
+import { Alert, CircularProgress } from '@mui/material';
 import { PersonInput } from './partyInputs';
-
-// One row per account. The list shows it, or offers to create it.
-const PitchSettingList = () => (
-  <List pagination={false} exporter={false} title="Pitch settings">
-    <Datagrid rowClick="edit" bulkActionButtons={false}>
-      <ReferenceField source="default_contact_id" reference="contact"
-                      label="Default pitch contact" emptyText="None set" />
-    </Datagrid>
-  </List>
-);
 
 const PitchSettingForm = () => (
   <SimpleForm toolbar={<Toolbar><SaveButton /></Toolbar>}>
@@ -27,8 +18,21 @@ const PitchSettingForm = () => (
   </SimpleForm>
 );
 
+// One row per account, a section of Account settings (accountSettings.jsx):
+// its form, or the same form to make it when the account has none yet.
+export const PitchSection = () => {
+  const { data, isPending, refetch } = useGetList('pitch_setting', { pagination: { page: 1, perPage: 1 } });
+  const notify = useNotify();
+  if (isPending) return <CircularProgress size={24} />;
+  const row = data?.[0];
+  const saved = { onSuccess: () => { notify('Pitch settings saved'); refetch(); } };
+  return row
+    ? <EditBase resource="pitch_setting" id={row.id} mutationMode="pessimistic" redirect={false}
+                mutationOptions={saved}><PitchSettingForm /></EditBase>
+    : <CreateBase resource="pitch_setting" redirect={false} mutationOptions={saved}><PitchSettingForm /></CreateBase>;
+};
+
+// The old address opens the section in Account settings.
 export default {
-  list: PitchSettingList,
-  edit: () => <Edit mutationMode="pessimistic"><PitchSettingForm /></Edit>,
-  create: () => <Create redirect="list"><PitchSettingForm /></Create>,
+  list: () => <Navigate to="/settings#pitch" replace />,
 };

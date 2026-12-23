@@ -35,6 +35,10 @@ const CONSTRAINTS = {
   website_name_unique: { field: 'name', message: 'Another website already has this name' },
   website_url_unique: { field: 'url', message: 'Another website already has this address' },
   url_format: { field: { website: 'url' }, message: 'An address starts with https:// or http://' },
+  ask_saved_name_present: { field: 'name', message: 'Give the saved question a name' },
+  ask_saved_query_present: { message: 'There is no query to save. Ask the question again' },
+  ask_correction_note_present: { field: 'note', message: 'Write what the AI got wrong' },
+  ask_correction_note_length: { field: 'note', message: 'A correction is at most 2,000 characters' },
   account_mail_service_check: { field: 'smtp_host', message: 'That is a mailbox server (Google Workspace, Microsoft 365 and the like), which cannot send in bulk. Use a sending service such as Amazon SES' },
 };
 

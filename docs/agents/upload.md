@@ -18,7 +18,7 @@ or email. The user-facing behavior is in `docs/features.md`.
 ## Email
 
 - Email goes out only through the account's sending service
-  (`music.account_mail`, Settings > Email sending), sent by `upload/mail.go`
+  (`music.account_mail`, Settings > Account settings, Email sending), sent by `upload/mail.go`
   from the account's address with the user as Reply-To, and logged in
   `music.mail_sent`; the site's mail server sends invites only (#70).
 - Only bulk sending services qualify (Amazon SES and the like, #86):
@@ -49,3 +49,4 @@ stored file change its hash and go stale. The ID3 tag map is in the issue.
 | Date | Revision |
 |---|---|
 | 2026-12-03 | Moved out of `AGENTS.md`. |
+| 2026-12-22 | Email sending is a section of Account settings. |

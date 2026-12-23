@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import {
-  Form, SaveButton, TextInput, NumberInput, SelectInput, Title, required, email,
-  useGetList, useCreate, useUpdate, useNotify, Loading,
+  Form, SaveButton, TextInput, NumberInput, SelectInput, required, email,
+  useGetList, useCreate, useUpdate, useNotify,
 } from 'react-admin';
 import { useFormContext, useWatch } from 'react-hook-form';
-import { Alert, Box, Button, Card, CardContent, Stack, TextField, Typography } from '@mui/material';
+import { Navigate } from 'react-router';
+import { Alert, Box, Button, CircularProgress, Stack, TextField, Typography } from '@mui/material';
 import { sendTestMail } from './uploadClient';
 import { looksLikeAwsSecret, sesRegion, sesSmtpPassword } from '../sesPassword';
 
@@ -76,13 +77,14 @@ const setPassword = async (password) => {
 };
 
 /*
- * Email sending (#70): the account's sending service, Amazon SES or one like
+ * Email sending (#70), a section of Account settings (accountSettings.jsx):
+ * the account's sending service, Amazon SES or one like
  * it, which every email from the app goes out through. Without one, nothing
  * is sent. Email comes from the address here, with whoever sent it as
  * Reply-To. The password is saved on its own and never shown again; the
  * upload service reads it to send.
  */
-const AccountMailPage = () => {
+export const MailSection = () => {
   const { data, isPending, refetch } = useGetList('account_mail', { pagination: { page: 1, perPage: 1 } });
   const [create, { isPending: creating }] = useCreate();
   const [update, { isPending: updating }] = useUpdate();
@@ -92,7 +94,7 @@ const AccountMailPage = () => {
   const [hint, setHint] = useState(null);
   const [passwordMissing, setPasswordMissing] = useState(false);
 
-  if (isPending) return <Loading />;
+  if (isPending) return <CircularProgress size={24} />;
   const row = data?.[0];
   const values = {
     from_name: row?.from_name ?? '',
@@ -138,65 +140,61 @@ const AccountMailPage = () => {
   };
 
   return (
-    <Card sx={{ mt: 2 }}>
-      <Title title="Email sending" />
-      <CardContent>
-        <Stack spacing={1} sx={{ maxWidth: 600 }}>
-          <Typography variant="body2" color="text.secondary">
-            Email from the app, such as documents to writers or a playlist to a list of supervisors,
-            goes out through a sending service built for bulk mail: Amazon SES or one like it. Until one
-            is set up here, nothing can be sent. Mailbox providers such as Google Workspace or
-            Microsoft 365 cannot send in bulk and are not accepted.
-          </Typography>
-          <Form key={JSON.stringify(values)} defaultValues={values} onSubmit={save} resource="account_mail">
-            <Stack spacing={1}>
-              <TextInput source="from_address" label="Send from" validate={[required(), email()]}
-                         helperText="An address at your own domain, verified with the service. Replies go to whoever sent the email." />
-              <TextInput source="from_name" label="Name"
-                         helperText="Shown as the sender, for example your label's name" />
-              <Presets onHint={setHint} />
-              {hint && <Alert severity="info">{hint}</Alert>}
-              <TextInput source="smtp_host" label="SMTP server" validate={required()}
-                         helperText="The service's SMTP server, for example email-smtp.us-east-1.amazonaws.com" />
-              <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}>
-                <SelectInput source="smtp_security" label="Encryption" choices={securities}
-                             validate={required()} helperText={false} sx={{ minWidth: 260 }} />
-                <NumberInput source="smtp_port" label="Port" validate={required()} helperText={false}
-                             sx={{ width: 120 }} />
-              </Box>
-              <TextInput source="smtp_username" label="SMTP username" validate={required()}
-                         helperText="From the service's SMTP settings" />
-              <PasswordInput value={password} missing={passwordMissing} saved={row?.password_set}
-                             onChange={(v) => { setPasswordValue(v); setPasswordMissing(false); }} />
-              <Box><SaveButton label="Save" disabled={creating || updating} alwaysEnable={!!password} /></Box>
-            </Stack>
-          </Form>
-
-          {row && (
-            <>
-              <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center', pt: 1 }}>
-                <Button variant="outlined" disabled={!row.password_set || !!busy}
-                        onClick={() => run('test', sendTestMail, 'Test email sent to your sign-in address. Check your inbox.')}>
-                  {busy === 'test' ? 'Sending…' : 'Send me a test email'}
-                </Button>
-                {row.password_set && (
-                  <Button color="error" disabled={!!busy}
-                          onClick={() => run('password', () => setPassword(''), 'Password removed')}>
-                    Remove password
-                  </Button>
-                )}
-              </Box>
-              {!row.password_set && (
-                <Alert severity="info">No password is saved, so nothing can be sent. Enter it above and save.</Alert>
-              )}
-            </>
-          )}
+    <Stack spacing={1} sx={{ maxWidth: 600 }}>
+      <Typography variant="body2" color="text.secondary">
+        Email from the app, such as documents to writers or a playlist to a list of supervisors,
+        goes out through a sending service built for bulk mail: Amazon SES or one like it. Until one
+        is set up here, nothing can be sent. Mailbox providers such as Google Workspace or
+        Microsoft 365 cannot send in bulk and are not accepted.
+      </Typography>
+      <Form key={JSON.stringify(values)} defaultValues={values} onSubmit={save} resource="account_mail">
+        <Stack spacing={1}>
+          <TextInput source="from_address" label="Send from" validate={[required(), email()]}
+                     helperText="An address at your own domain, verified with the service. Replies go to whoever sent the email." />
+          <TextInput source="from_name" label="Name"
+                     helperText="Shown as the sender, for example your label's name" />
+          <Presets onHint={setHint} />
+          {hint && <Alert severity="info">{hint}</Alert>}
+          <TextInput source="smtp_host" label="SMTP server" validate={required()}
+                     helperText="The service's SMTP server, for example email-smtp.us-east-1.amazonaws.com" />
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}>
+            <SelectInput source="smtp_security" label="Encryption" choices={securities}
+                         validate={required()} helperText={false} sx={{ minWidth: 260 }} />
+            <NumberInput source="smtp_port" label="Port" validate={required()} helperText={false}
+                         sx={{ width: 120 }} />
+          </Box>
+          <TextInput source="smtp_username" label="SMTP username" validate={required()}
+                     helperText="From the service's SMTP settings" />
+          <PasswordInput value={password} missing={passwordMissing} saved={row?.password_set}
+                         onChange={(v) => { setPasswordValue(v); setPasswordMissing(false); }} />
+          <Box><SaveButton label="Save" disabled={creating || updating} alwaysEnable={!!password} /></Box>
         </Stack>
-      </CardContent>
-    </Card>
+      </Form>
+
+      {row && (
+        <>
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center', pt: 1 }}>
+            <Button variant="outlined" disabled={!row.password_set || !!busy}
+                    onClick={() => run('test', sendTestMail, 'Test email sent to your sign-in address. Check your inbox.')}>
+              {busy === 'test' ? 'Sending…' : 'Send me a test email'}
+            </Button>
+            {row.password_set && (
+              <Button color="error" disabled={!!busy}
+                      onClick={() => run('password', () => setPassword(''), 'Password removed')}>
+                Remove password
+              </Button>
+            )}
+          </Box>
+          {!row.password_set && (
+            <Alert severity="info">No password is saved, so nothing can be sent. Enter it above and save.</Alert>
+          )}
+        </>
+      )}
+    </Stack>
   );
 };
 
+// The old address opens the section in Account settings.
 export default {
-  list: AccountMailPage,
+  list: () => <Navigate to="/settings#email" replace />,
 };

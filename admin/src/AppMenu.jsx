@@ -6,6 +6,8 @@ import {
 } from '@mui/material';
 import ExpandLess from '@mui/icons-material/ExpandLess';
 import ExpandMore from '@mui/icons-material/ExpandMore';
+import AskIcon from '@mui/icons-material/QuestionAnswer';
+import SettingsIcon from '@mui/icons-material/Settings';
 import { useCan, useIsSiteAdmin } from './permissions';
 
 const Heading = ({ children }) => {
@@ -44,6 +46,7 @@ export const AppMenu = () => {
   const siteAdmin = useIsSiteAdmin();
   return (
     <Menu>
+      <Menu.Item to="/questions" primaryText="Ask" leftIcon={<AskIcon />} />
       <Heading>Catalog</Heading>
       <Menu.ResourceItem name="song" />
       <Menu.ResourceItem name="recording" />
@@ -58,7 +61,6 @@ export const AppMenu = () => {
       {canMoney && <Menu.ResourceItem name="statement_line" />}
       {canMoney && <Menu.ResourceItem name="transaction" />}
       {canMoney && <Menu.ResourceItem name="transaction_category" />}
-      {canMoney && <Menu.ResourceItem name="account_setting" />}
 
       <Folded label="Reports">
         <Menu.ResourceItem name="song_split_check" />
@@ -93,10 +95,8 @@ export const AppMenu = () => {
 
       <Heading>Settings</Heading>
       <Menu.ResourceItem name="user_preference" />
+      {(canSettings || canMoney) && <Menu.Item to="/settings" primaryText="Account settings" leftIcon={<SettingsIcon />} />}
       <Menu.ResourceItem name="website" />
-      {canSettings && <Menu.ResourceItem name="account_storage" />}
-      {canSettings && <Menu.ResourceItem name="pitch_setting" />}
-      {canSettings && <Menu.ResourceItem name="account_mail" />}
       {canUsers && <Menu.ResourceItem name="account_user" />}
       {canUsers && <Menu.ResourceItem name="account_invite" />}
       {siteAdmin && <Menu.ResourceItem name="site_account" />}

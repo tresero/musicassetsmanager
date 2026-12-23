@@ -545,6 +545,107 @@ $$;
 COMMENT ON FUNCTION api.artist_write() IS 'Runs as the signed-in user, so row security limits every write to that account.';
 
 --
+-- Name: ask_notes(); Type: FUNCTION; Schema: api; Owner: -
+--
+
+CREATE FUNCTION api.ask_notes() RETURNS json
+    LANGUAGE sql STABLE
+    SET search_path TO 'api', 'pg_temp'
+    AS $$
+  SELECT coalesce(json_agg(note ORDER BY added_at, id), '[]')
+    FROM (SELECT note, added_at, id FROM ask_correction WHERE active ORDER BY added_at DESC, id DESC LIMIT 200) c
+$$;
+
+--
+-- Name: FUNCTION ask_notes(); Type: COMMENT; Schema: api; Owner: -
+--
+
+COMMENT ON FUNCTION api.ask_notes() IS 'ask-db (#71): the account''s newest 200 active corrections, oldest first, sent to the model with every question.';
+
+--
+-- Name: ask_run(text, jsonb, integer); Type: FUNCTION; Schema: api; Owner: -
+--
+
+CREATE FUNCTION api.ask_run(query text, settings jsonb DEFAULT '{}'::jsonb, max_rows integer DEFAULT 1000) RETURNS json
+    LANGUAGE plpgsql STABLE
+    SET search_path TO 'api', 'pg_temp'
+    SET "request.headers" TO '{}'
+    SET "request.cookies" TO '{}'
+    AS $_$
+DECLARE
+  claims text := current_setting('request.jwt.claims', true);
+  who name := current_user;
+  stmt text := regexp_replace(btrim(query), '[;[:space:]]+$', '');
+  n int := least(greatest(coalesce(max_rows, 1000), 1), 10000);
+  placeholder text;
+  result_rows json;
+BEGIN
+  IF current_setting('transaction_read_only') <> 'on' THEN
+    RAISE EXCEPTION 'ask_run only runs in a read-only transaction' USING ERRCODE = '25006';
+  END IF;
+  FOR placeholder IN SELECT DISTINCT m[1] FROM regexp_matches(stmt, '\{\{([a-z0-9_]+)\}\}', 'gi') AS m LOOP
+    IF settings IS NULL OR NOT settings ? placeholder THEN
+      RAISE EXCEPTION 'No value for {{%}}', placeholder USING ERRCODE = '22023';
+    END IF;
+    stmt := replace(stmt, '{{' || placeholder || '}}', quote_nullable(settings ->> placeholder));
+  END LOOP;
+  EXECUTE format(E'SELECT coalesce(json_agg(r), ''[]'') FROM (SELECT row_to_json(q) AS r FROM (%s\n) q LIMIT %s) x',
+                 stmt, n + 1) INTO result_rows;
+  IF current_setting('request.jwt.claims', true) IS DISTINCT FROM claims OR current_user <> who THEN
+    RAISE EXCEPTION 'The query changed who is asking' USING ERRCODE = '42501';
+  END IF;
+  RETURN json_build_object(
+    'columns', coalesce((SELECT json_agg(e.key ORDER BY e.i) FROM json_each(result_rows -> 0) WITH ORDINALITY e(key, value, i)), '[]'),
+    'rows', coalesce((SELECT json_agg((SELECT json_agg(e.value ORDER BY e.i)
+                                         FROM json_each(r.value) WITH ORDINALITY e(key, value, i)) ORDER BY r.i)
+                        FROM json_array_elements(result_rows) WITH ORDINALITY r(value, i) WHERE r.i <= n), '[]'),
+    'truncated', json_array_length(result_rows) > n);
+END
+$_$;
+
+--
+-- Name: FUNCTION ask_run(query text, settings jsonb, max_rows integer); Type: COMMENT; Schema: api; Owner: -
+--
+
+COMMENT ON FUNCTION api.ask_run(query text, settings jsonb, max_rows integer) IS 'ask-db (#71): runs one query read-only as the caller, so row security keeps it to their account; {{name}} placeholders are filled from settings, quoted. Returns columns, rows and truncated. The request''s headers and cookies read as empty while it runs, so a query can''t read the caller''s token, and it refuses if the query changed the claims or the role.';
+
+--
+-- Name: ask_schema(); Type: FUNCTION; Schema: api; Owner: -
+--
+
+CREATE FUNCTION api.ask_schema() RETURNS json
+    LANGUAGE sql STABLE
+    SET search_path TO 'api', 'pg_temp'
+    AS $$
+  SELECT coalesce(json_agg(json_build_object(
+           'name', c.relname,
+           'kind', CASE WHEN c.relkind IN ('v', 'm') THEN 'view' ELSE 'table' END,
+           'comment', coalesce(obj_description(c.oid, 'pg_class'), obj_description(t.oid, 'pg_class')),
+           'columns', (SELECT json_agg(json_build_object('name', a.attname, 'type', format_type(a.atttypid, a.atttypmod),
+                                                        'comment', coalesce(col_description(c.oid, a.attnum),
+                                                                            (SELECT col_description(t.oid, ta.attnum) FROM pg_attribute ta
+                                                                              WHERE ta.attrelid = t.oid AND ta.attname = a.attname))) ORDER BY a.attnum)
+                         FROM pg_attribute a
+                        WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+                          AND has_column_privilege(c.oid, a.attnum, 'SELECT')))
+           ORDER BY c.relname), '[]')
+    FROM pg_class c
+    LEFT JOIN pg_class t ON t.relname = c.relname AND t.relnamespace = 'music'::regnamespace AND t.relkind IN ('r', 'p')
+   WHERE c.relnamespace = current_schema()::text::regnamespace
+     AND c.relkind IN ('r', 'v', 'm', 'p', 'f')
+     AND c.relname NOT IN ('ask_saved', 'ask_correction', 'account_user', 'account_invite', 'account_mail',
+                           'account_storage', 'account_setting', 'site_account', 'site_setting', 'user_preference',
+                           'pitch_setting', 'account_role', 'permission')
+     AND has_table_privilege(c.oid, 'SELECT')
+$$;
+
+--
+-- Name: FUNCTION ask_schema(); Type: COMMENT; Schema: api; Owner: -
+--
+
+COMMENT ON FUNCTION api.ask_schema() IS 'ask-db (#71): the api views the caller can read, with their columns and COMMENT ON descriptions (the music table''s where the view has none), for the model that writes the query. Users, invites, mail and storage settings, account and site settings, roles, saved questions and corrections are left out: no question needs them.';
+
+--
 -- Name: check_invite(text); Type: FUNCTION; Schema: api; Owner: -
 --
 
@@ -2624,6 +2725,27 @@ $$;
 --
 
 COMMENT ON FUNCTION api.organization_write() IS 'Runs as the signed-in user, so row security limits every write to that account.';
+
+--
+-- Name: pre_request(); Type: FUNCTION; Schema: api; Owner: -
+--
+
+CREATE FUNCTION api.pre_request() RETURNS void
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+  IF current_setting('request.path', true) = '/rpc/ask_run' THEN
+    SET LOCAL statement_timeout = '15s';
+  END IF;
+  PERFORM api.check_session();
+END
+$$;
+
+--
+-- Name: FUNCTION pre_request(); Type: COMMENT; Schema: api; Owner: -
+--
+
+COMMENT ON FUNCTION api.pre_request() IS 'PostgREST db-pre-request: a 15-second limit for api.ask_run (#71), which can''t limit the statement it runs in, then api.check_session.';
 
 --
 -- Name: recording_suggestions(integer); Type: FUNCTION; Schema: api; Owner: -
@@ -7906,6 +8028,103 @@ CREATE VIEW api.artist_member WITH (security_invoker='true') AS
    FROM music.artist_member;
 
 --
+-- Name: ask_correction; Type: TABLE; Schema: music; Owner: -
+--
+
+CREATE TABLE music.ask_correction (
+    id integer NOT NULL,
+    account_id uuid DEFAULT music.current_account() NOT NULL,
+    note text NOT NULL,
+    question text,
+    active boolean DEFAULT true NOT NULL,
+    added_by uuid DEFAULT music.current_app_user(),
+    added_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ask_correction_note_length CHECK ((length(note) <= 2000)),
+    CONSTRAINT ask_correction_note_present CHECK ((btrim(note) <> ''::text))
+);
+
+ALTER TABLE ONLY music.ask_correction FORCE ROW LEVEL SECURITY;
+
+--
+-- Name: TABLE ask_correction; Type: COMMENT; Schema: music; Owner: -
+--
+
+COMMENT ON TABLE music.ask_correction IS 'What the account''s users told ask-db''s model after a wrong answer (#71); the active ones go with every question (api.ask_notes). question is the question it was written under. Turn one off with active = false.';
+
+--
+-- Name: ask_correction; Type: VIEW; Schema: api; Owner: -
+--
+
+CREATE VIEW api.ask_correction WITH (security_invoker='true') AS
+ SELECT id,
+    note,
+    question,
+    active,
+    added_by,
+    ( SELECT (u.email)::text AS email
+           FROM music.user_account u
+          WHERE (u.id = c.added_by)) AS added_by_email,
+    added_at,
+    updated_at
+   FROM music.ask_correction c;
+
+--
+-- Name: VIEW ask_correction; Type: COMMENT; Schema: api; Owner: -
+--
+
+COMMENT ON VIEW api.ask_correction IS 'Corrections for ask-db''s model, of the account (#71). added_by_email is who wrote it.';
+
+--
+-- Name: ask_saved; Type: TABLE; Schema: music; Owner: -
+--
+
+CREATE TABLE music.ask_saved (
+    id integer NOT NULL,
+    account_id uuid DEFAULT music.current_account() NOT NULL,
+    name text NOT NULL,
+    question text,
+    query text NOT NULL,
+    settings jsonb DEFAULT '{}'::jsonb NOT NULL,
+    saved_by uuid DEFAULT music.current_app_user(),
+    saved_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ask_saved_name_present CHECK ((btrim(name) <> ''::text)),
+    CONSTRAINT ask_saved_query_present CHECK ((btrim(query) <> ''::text)),
+    CONSTRAINT ask_saved_settings_object CHECK ((jsonb_typeof(settings) = 'object'::text))
+);
+
+ALTER TABLE ONLY music.ask_saved FORCE ROW LEVEL SECURITY;
+
+--
+-- Name: TABLE ask_saved; Type: COMMENT; Schema: music; Owner: -
+--
+
+COMMENT ON TABLE music.ask_saved IS 'Saved ask-db questions (#71), shared by the account''s users. Running one runs its stored query with api.ask_run(query, settings): no model, the same query every time. settings holds the values the query''s {{name}} placeholders start from.';
+
+--
+-- Name: ask_saved; Type: VIEW; Schema: api; Owner: -
+--
+
+CREATE VIEW api.ask_saved WITH (security_invoker='true') AS
+ SELECT id,
+    name,
+    question,
+    query,
+    settings,
+    saved_by,
+    ( SELECT (u.email)::text AS email
+           FROM music.user_account u
+          WHERE (u.id = s.saved_by)) AS saved_by_email,
+    saved_at
+   FROM music.ask_saved s;
+
+--
+-- Name: VIEW ask_saved; Type: COMMENT; Schema: api; Owner: -
+--
+
+COMMENT ON VIEW api.ask_saved IS 'Saved ask-db questions of the account (#71). saved_by_email is who saved it.';
+
+--
 -- Name: change_log; Type: TABLE; Schema: music; Owner: -
 --
 
@@ -9054,6 +9273,32 @@ ALTER TABLE music.artist ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
 );
 
 --
+-- Name: ask_correction_id_seq; Type: SEQUENCE; Schema: music; Owner: -
+--
+
+ALTER TABLE music.ask_correction ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME music.ask_correction_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+--
+-- Name: ask_saved_id_seq; Type: SEQUENCE; Schema: music; Owner: -
+--
+
+ALTER TABLE music.ask_saved ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME music.ask_saved_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+--
 -- Name: asset_status_id_seq; Type: SEQUENCE; Schema: music; Owner: -
 --
 
@@ -9634,6 +9879,20 @@ ALTER TABLE ONLY music.artist_member
 
 ALTER TABLE ONLY music.artist
     ADD CONSTRAINT artist_pkey PRIMARY KEY (id);
+
+--
+-- Name: ask_correction ask_correction_pkey; Type: CONSTRAINT; Schema: music; Owner: -
+--
+
+ALTER TABLE ONLY music.ask_correction
+    ADD CONSTRAINT ask_correction_pkey PRIMARY KEY (id);
+
+--
+-- Name: ask_saved ask_saved_pkey; Type: CONSTRAINT; Schema: music; Owner: -
+--
+
+ALTER TABLE ONLY music.ask_saved
+    ADD CONSTRAINT ask_saved_pkey PRIMARY KEY (id);
 
 --
 -- Name: asset_status asset_status_pkey; Type: CONSTRAINT; Schema: music; Owner: -
@@ -10356,6 +10615,18 @@ CREATE INDEX artist_member_contact_id_idx ON music.artist_member USING btree (co
 --
 
 CREATE UNIQUE INDEX artist_slug_key ON music.artist USING btree (account_id, slug);
+
+--
+-- Name: ask_correction_account_id_idx; Type: INDEX; Schema: music; Owner: -
+--
+
+CREATE INDEX ask_correction_account_id_idx ON music.ask_correction USING btree (account_id);
+
+--
+-- Name: ask_saved_account_id_idx; Type: INDEX; Schema: music; Owner: -
+--
+
+CREATE INDEX ask_saved_account_id_idx ON music.ask_saved USING btree (account_id);
 
 --
 -- Name: asset_status_name_key; Type: INDEX; Schema: music; Owner: -
@@ -11484,6 +11755,36 @@ CREATE TRIGGER artist_member_edit_permission BEFORE INSERT OR DELETE OR UPDATE O
 --
 
 CREATE TRIGGER artist_slug BEFORE INSERT OR UPDATE ON music.artist FOR EACH ROW EXECUTE FUNCTION music.set_slug();
+
+--
+-- Name: ask_correction ask_correction_delete_permission; Type: TRIGGER; Schema: music; Owner: -
+--
+
+CREATE TRIGGER ask_correction_delete_permission BEFORE DELETE ON music.ask_correction FOR EACH STATEMENT EXECUTE FUNCTION music.require_permission('catalog.delete');
+
+--
+-- Name: ask_correction ask_correction_edit_permission; Type: TRIGGER; Schema: music; Owner: -
+--
+
+CREATE TRIGGER ask_correction_edit_permission BEFORE INSERT OR UPDATE ON music.ask_correction FOR EACH STATEMENT EXECUTE FUNCTION music.require_permission('catalog.edit');
+
+--
+-- Name: ask_correction ask_correction_touch; Type: TRIGGER; Schema: music; Owner: -
+--
+
+CREATE TRIGGER ask_correction_touch BEFORE UPDATE ON music.ask_correction FOR EACH ROW EXECUTE FUNCTION music.set_updated_at();
+
+--
+-- Name: ask_saved ask_saved_delete_permission; Type: TRIGGER; Schema: music; Owner: -
+--
+
+CREATE TRIGGER ask_saved_delete_permission BEFORE DELETE ON music.ask_saved FOR EACH STATEMENT EXECUTE FUNCTION music.require_permission('catalog.delete');
+
+--
+-- Name: ask_saved ask_saved_edit_permission; Type: TRIGGER; Schema: music; Owner: -
+--
+
+CREATE TRIGGER ask_saved_edit_permission BEFORE INSERT OR UPDATE ON music.ask_saved FOR EACH STATEMENT EXECUTE FUNCTION music.require_permission('catalog.edit');
 
 --
 -- Name: asset_status asset_status_site_admin; Type: TRIGGER; Schema: music; Owner: -
@@ -12754,6 +13055,34 @@ ALTER TABLE ONLY music.artist_member
     ADD CONSTRAINT artist_member_contact_id_fkey FOREIGN KEY (contact_id) REFERENCES music.contact(id) ON DELETE CASCADE;
 
 --
+-- Name: ask_correction ask_correction_account_id_fkey; Type: FK CONSTRAINT; Schema: music; Owner: -
+--
+
+ALTER TABLE ONLY music.ask_correction
+    ADD CONSTRAINT ask_correction_account_id_fkey FOREIGN KEY (account_id) REFERENCES music.account(id) ON DELETE CASCADE;
+
+--
+-- Name: ask_correction ask_correction_added_by_fkey; Type: FK CONSTRAINT; Schema: music; Owner: -
+--
+
+ALTER TABLE ONLY music.ask_correction
+    ADD CONSTRAINT ask_correction_added_by_fkey FOREIGN KEY (added_by) REFERENCES music.user_account(id) ON DELETE SET NULL;
+
+--
+-- Name: ask_saved ask_saved_account_id_fkey; Type: FK CONSTRAINT; Schema: music; Owner: -
+--
+
+ALTER TABLE ONLY music.ask_saved
+    ADD CONSTRAINT ask_saved_account_id_fkey FOREIGN KEY (account_id) REFERENCES music.account(id) ON DELETE CASCADE;
+
+--
+-- Name: ask_saved ask_saved_saved_by_fkey; Type: FK CONSTRAINT; Schema: music; Owner: -
+--
+
+ALTER TABLE ONLY music.ask_saved
+    ADD CONSTRAINT ask_saved_saved_by_fkey FOREIGN KEY (saved_by) REFERENCES music.user_account(id) ON DELETE SET NULL;
+
+--
 -- Name: audio_file audio_file_file_type_id_fkey; Type: FK CONSTRAINT; Schema: music; Owner: -
 --
 
@@ -13821,6 +14150,42 @@ COMMENT ON POLICY artist_member_account ON music.artist_member IS 'Visible throu
 --
 
 --
+-- Name: ask_correction; Type: ROW SECURITY; Schema: music; Owner: -
+--
+
+ALTER TABLE music.ask_correction ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ask_correction ask_correction_account; Type: POLICY; Schema: music; Owner: -
+--
+
+CREATE POLICY ask_correction_account ON music.ask_correction USING ((account_id = ( SELECT music.current_account() AS current_account))) WITH CHECK ((account_id = ( SELECT music.current_account() AS current_account)));
+
+--
+-- Name: POLICY ask_correction_account ON ask_correction; Type: COMMENT; Schema: music; Owner: -
+--
+
+COMMENT ON POLICY ask_correction_account ON music.ask_correction IS 'Rows of the account in the request token.';
+
+--
+-- Name: ask_saved; Type: ROW SECURITY; Schema: music; Owner: -
+--
+
+ALTER TABLE music.ask_saved ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ask_saved ask_saved_account; Type: POLICY; Schema: music; Owner: -
+--
+
+CREATE POLICY ask_saved_account ON music.ask_saved USING ((account_id = ( SELECT music.current_account() AS current_account))) WITH CHECK ((account_id = ( SELECT music.current_account() AS current_account)));
+
+--
+-- Name: POLICY ask_saved_account ON ask_saved; Type: COMMENT; Schema: music; Owner: -
+--
+
+COMMENT ON POLICY ask_saved_account ON music.ask_saved IS 'Rows of the account in the request token.';
+
+--
 -- Name: audio_file; Type: ROW SECURITY; Schema: music; Owner: -
 --
 
@@ -14853,6 +15218,27 @@ GRANT ALL ON FUNCTION api.account_storage_write() TO app_user;
 GRANT ALL ON FUNCTION api.artist_write() TO app_user;
 
 --
+-- Name: FUNCTION ask_notes(); Type: ACL; Schema: api; Owner: -
+--
+
+REVOKE ALL ON FUNCTION api.ask_notes() FROM PUBLIC;
+GRANT ALL ON FUNCTION api.ask_notes() TO app_user;
+
+--
+-- Name: FUNCTION ask_run(query text, settings jsonb, max_rows integer); Type: ACL; Schema: api; Owner: -
+--
+
+REVOKE ALL ON FUNCTION api.ask_run(query text, settings jsonb, max_rows integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION api.ask_run(query text, settings jsonb, max_rows integer) TO app_user;
+
+--
+-- Name: FUNCTION ask_schema(); Type: ACL; Schema: api; Owner: -
+--
+
+REVOKE ALL ON FUNCTION api.ask_schema() FROM PUBLIC;
+GRANT ALL ON FUNCTION api.ask_schema() TO app_user;
+
+--
 -- Name: FUNCTION check_invite(token text); Type: ACL; Schema: api; Owner: -
 --
 
@@ -15159,6 +15545,14 @@ GRANT ALL ON FUNCTION api.name_files(files jsonb) TO app_user;
 --
 
 GRANT ALL ON FUNCTION api.organization_write() TO app_user;
+
+--
+-- Name: FUNCTION pre_request(); Type: ACL; Schema: api; Owner: -
+--
+
+REVOKE ALL ON FUNCTION api.pre_request() FROM PUBLIC;
+GRANT ALL ON FUNCTION api.pre_request() TO web_anon;
+GRANT ALL ON FUNCTION api.pre_request() TO app_user;
 
 --
 -- Name: FUNCTION recording_suggestions(line_id integer); Type: ACL; Schema: api; Owner: -
@@ -16143,6 +16537,30 @@ GRANT SELECT,DELETE,UPDATE ON TABLE api.account_user TO app_user;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE api.artist_member TO app_user;
 
 --
+-- Name: TABLE ask_correction; Type: ACL; Schema: music; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE music.ask_correction TO app_user;
+
+--
+-- Name: TABLE ask_correction; Type: ACL; Schema: api; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE api.ask_correction TO app_user;
+
+--
+-- Name: TABLE ask_saved; Type: ACL; Schema: music; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE music.ask_saved TO app_user;
+
+--
+-- Name: TABLE ask_saved; Type: ACL; Schema: api; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE api.ask_saved TO app_user;
+
+--
 -- Name: TABLE change_log; Type: ACL; Schema: music; Owner: -
 --
 
@@ -16485,6 +16903,18 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE api.vocabulary TO app_user;
 --
 
 GRANT USAGE ON SEQUENCE music.artist_id_seq TO app_user;
+
+--
+-- Name: SEQUENCE ask_correction_id_seq; Type: ACL; Schema: music; Owner: -
+--
+
+GRANT USAGE ON SEQUENCE music.ask_correction_id_seq TO app_user;
+
+--
+-- Name: SEQUENCE ask_saved_id_seq; Type: ACL; Schema: music; Owner: -
+--
+
+GRANT USAGE ON SEQUENCE music.ask_saved_id_seq TO app_user;
 
 --
 -- Name: SEQUENCE asset_status_id_seq; Type: ACL; Schema: music; Owner: -

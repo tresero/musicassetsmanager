@@ -421,9 +421,9 @@ export const StartHere = () => {
       Nothing here yet.
       {canSettings && <>
         {' '}Before adding the catalog, set up{' '}
-        <Link component={RouterLink} to="/account_storage">Storage</Link>,
+        <Link component={RouterLink} to="/settings#storage">Storage</Link>,
         where documents and audio are kept, and{' '}
-        <Link component={RouterLink} to="/pitch_setting">Pitch settings</Link>,
+        <Link component={RouterLink} to="/settings#pitch">Pitch settings</Link>,
         the contact named in a recording&apos;s pitch comment.
       </>}
       {canEdit && <Box sx={{ mt: 1 }}><CreateButton variant="contained" /></Box>}

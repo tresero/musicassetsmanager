@@ -85,14 +85,14 @@ const NotSetUp = ({ onClose }) => {
         <Alert severity="warning">
           Email is not set up for this account, so it cannot be sent.{' '}
           {canSettings
-            ? 'Set up a sending service, such as Amazon SES, under Settings, Email sending.'
-            : 'Ask the account owner to set up a sending service under Settings, Email sending.'}
+            ? 'Set up a sending service, such as Amazon SES, under Account settings, Email sending.'
+            : 'Ask the account owner to set up a sending service under Account settings, Email sending.'}
         </Alert>
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>Close</Button>
         {canSettings && (
-          <Button component={Link} to="/account_mail" variant="contained">Open Email sending</Button>
+          <Button component={Link} to="/settings#email" variant="contained">Open Email sending</Button>
         )}
       </DialogActions>
     </>

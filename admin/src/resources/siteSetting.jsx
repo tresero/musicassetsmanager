@@ -1,19 +1,10 @@
-import {
-  List, Datagrid, BooleanField, Edit, SimpleForm, BooleanInput, Toolbar, SaveButton,
-} from 'react-admin';
+import { Edit, SimpleForm, BooleanInput, Toolbar, SaveButton } from 'react-admin';
 
 // Settings for the whole installation, for the site admin. The view always
-// has one row, id 1; the database refuses changes from anyone else.
-const SiteSettingList = () => (
-  <List pagination={false} exporter={false} title="Site settings">
-    <Datagrid rowClick="edit" bulkActionButtons={false}>
-      <BooleanField source="allow_local_storage" label="Accounts may use Local disk" />
-    </Datagrid>
-  </List>
-);
-
-const SiteSettingEdit = () => (
-  <Edit mutationMode="pessimistic" redirect="list" title="Site settings">
+// has one row, id 1, so Site settings opens straight on its form rather than
+// a one-row list; the database refuses changes from anyone else.
+const SiteSettingForm = () => (
+  <Edit id={1} mutationMode="pessimistic" redirect={false} title="Site settings" actions={false}>
     <SimpleForm toolbar={<Toolbar><SaveButton /></Toolbar>}>
       <BooleanInput source="allow_local_storage"
                     label="Let accounts store files on this server's disk"
@@ -23,6 +14,6 @@ const SiteSettingEdit = () => (
 );
 
 export default {
-  list: SiteSettingList,
-  edit: SiteSettingEdit,
+  list: SiteSettingForm,
+  edit: SiteSettingForm,
 };
