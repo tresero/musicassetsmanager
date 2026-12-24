@@ -15,7 +15,9 @@ in red and says what is wrong, before anything is sent. An ISWC typed without
 its T gets one, and an IPI is saved as 11 digits, with any leading zeros
 that were dropped. When the database refuses a save over one of these codes,
 such as an ISRC already on another recording, the same field is marked with a
-plain message.
+plain message. Each code is unique within the account, not across accounts:
+two companies licensing the same recording each hold its ISRC, and an ISWC
+can be on a song in each (#75).
 
 **One stop** is computed, not set. A song is one stop when the publishing you
 control totals 100: controlled publisher shares, or controlled writer shares
@@ -643,3 +645,4 @@ a document or a release, does not sort.
 | 2026-12-02 | Imported transactions keep their original row. |
 | 2026-12-03 | Websites on recordings, and the websites new recordings start on (#90). |
 | 2026-12-22 | Ask: questions in plain English (#71). Account settings: storage, currency, email sending and pitch on one page. Site settings opens on its form. |
+| 2026-12-24 | ISRCs and ISWCs unique per account; a duplicate other ISRC is refused rather than dropped (#75). |

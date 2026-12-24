@@ -14,8 +14,23 @@ When a skill mentions a role (e.g. "apply the AFK-ready triage label"), use the 
 
 Edit the "Label in our tracker" column to match whatever vocabulary you actually use.
 
+## Type labels
+
+Every open issue also carries one type label:
+
+| Label | Use for |
+| --- | --- |
+| `bug` | Something isn't working |
+| `feature` | A planned feature, specified enough to build |
+| `report` | A report or a fixed check |
+| `wishlist` | An idea to think about; not specified or committed |
+| `tests` | Test suite and manual checks, not a feature |
+| `documentation` | Docs only |
+| `accessibility` | A barrier for people with disabilities |
+
 ## Revision History
 
 | Date | Revision |
 |---|---|
 | 2026-10-08 | Initial version |
+| 2026-12-24 | Type labels; `enhancement` renamed `feature` |

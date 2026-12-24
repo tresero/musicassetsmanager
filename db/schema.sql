@@ -1883,7 +1883,8 @@ ALTER TABLE ONLY music.recording_genre FORCE ROW LEVEL SECURITY;
 
 CREATE TABLE music.recording_isrc (
     recording_id integer NOT NULL,
-    isrc music.isrc NOT NULL
+    isrc music.isrc NOT NULL,
+    account_id uuid NOT NULL
 );
 
 ALTER TABLE ONLY music.recording_isrc FORCE ROW LEVEL SECURITY;
@@ -1892,7 +1893,13 @@ ALTER TABLE ONLY music.recording_isrc FORCE ROW LEVEL SECURITY;
 -- Name: TABLE recording_isrc; Type: COMMENT; Schema: music; Owner: -
 --
 
-COMMENT ON TABLE music.recording_isrc IS 'Other ISRCs of a recording, such as the one a reissue was given by a later distributor while the original still earns. Statement lines match them as they match the recording''s own ISRC. An ISRC belongs to one recording, as its own or as another.';
+COMMENT ON TABLE music.recording_isrc IS 'Other ISRCs of a recording, such as the one a reissue was given by a later distributor while the original still earns. Statement lines match them as they match the recording''s own ISRC. Within an account, an ISRC belongs to one recording, as its own or as another.';
+
+--
+-- Name: COLUMN recording_isrc.account_id; Type: COMMENT; Schema: music; Owner: -
+--
+
+COMMENT ON COLUMN music.recording_isrc.account_id IS 'The recording''s account, filled in on save, so an ISRC is unique within the account.';
 
 --
 -- Name: recording_mood; Type: TABLE; Schema: music; Owner: -
@@ -3102,7 +3109,7 @@ BEGIN
             FROM unnest(coalesce(NEW.other_isrcs, '{}'::text[])) v) y
    WHERE y.other_isrc <> ''
      AND y.other_isrc IS DISTINCT FROM (SELECT isrc::text FROM music.recording WHERE id = _id)
-      ON CONFLICT DO NOTHING;
+      ON CONFLICT (recording_id, isrc) DO NOTHING;
 
   NEW.id := _id;
   SELECT r.title, r.is_cover, r.created_at, r.updated_at
@@ -5951,11 +5958,13 @@ BEGIN
       RETURN NEW;
     END IF;
     DELETE FROM music.recording_isrc WHERE recording_id = NEW.id AND isrc = NEW.isrc;
-    IF EXISTS (SELECT 1 FROM music.recording_isrc WHERE isrc = NEW.isrc) THEN
+    IF EXISTS (SELECT 1 FROM music.recording_isrc
+                WHERE account_id = NEW.account_id AND isrc = NEW.isrc) THEN
       RAISE EXCEPTION 'ISRC % is already another recording''s', NEW.isrc
         USING ERRCODE = 'unique_violation';
     END IF;
-  ELSIF EXISTS (SELECT 1 FROM music.recording WHERE isrc = NEW.isrc) THEN
+  ELSIF EXISTS (SELECT 1 FROM music.recording
+                 WHERE account_id = NEW.account_id AND isrc = NEW.isrc) THEN
     RAISE EXCEPTION 'ISRC % is already a recording''s own ISRC', NEW.isrc
       USING ERRCODE = 'unique_violation';
   END IF;
@@ -5967,7 +5976,7 @@ $$;
 -- Name: FUNCTION isrc_once(); Type: COMMENT; Schema: music; Owner: -
 --
 
-COMMENT ON FUNCTION music.isrc_once() IS 'Keeps an ISRC on one recording, as its own or among its other ISRCs. Making one of a recording''s other ISRCs its own takes it out of the others.';
+COMMENT ON FUNCTION music.isrc_once() IS 'Keeps an ISRC on one recording of the account, as its own or among its other ISRCs. Making one of a recording''s other ISRCs its own takes it out of the others.';
 
 --
 -- Name: keep_an_owner(); Type: FUNCTION; Schema: music; Owner: -
@@ -6889,6 +6898,25 @@ $$;
 --
 
 COMMENT ON FUNCTION music.protect_owner_role() IS 'Keeps the Owner role, which the database finds by name, from being renamed or deleted, and keeps its users.manage permission.';
+
+--
+-- Name: recording_isrc_account(); Type: FUNCTION; Schema: music; Owner: -
+--
+
+CREATE FUNCTION music.recording_isrc_account() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+  NEW.account_id := (SELECT account_id FROM music.recording WHERE id = NEW.recording_id);
+  RETURN NEW;
+END;
+$$;
+
+--
+-- Name: FUNCTION recording_isrc_account(); Type: COMMENT; Schema: music; Owner: -
+--
+
+COMMENT ON FUNCTION music.recording_isrc_account() IS 'Gives another ISRC its recording''s account. Runs with the caller''s rights, so a recording of another account gives none and the row is refused.';
 
 --
 -- Name: recording_lyrics_doc(integer); Type: FUNCTION; Schema: music; Owner: -
@@ -10143,6 +10171,13 @@ ALTER TABLE ONLY music.pro_territory
     ADD CONSTRAINT pro_territory_pkey PRIMARY KEY (pro_code, country_code);
 
 --
+-- Name: recording recording_account_id_id_key; Type: CONSTRAINT; Schema: music; Owner: -
+--
+
+ALTER TABLE ONLY music.recording
+    ADD CONSTRAINT recording_account_id_id_key UNIQUE (account_id, id);
+
+--
 -- Name: recording_artist recording_artist_pkey; Type: CONSTRAINT; Schema: music; Owner: -
 --
 
@@ -10196,7 +10231,7 @@ ALTER TABLE ONLY music.recording_genre
 --
 
 ALTER TABLE ONLY music.recording
-    ADD CONSTRAINT recording_isrc_key UNIQUE (isrc);
+    ADD CONSTRAINT recording_isrc_key UNIQUE (account_id, isrc);
 
 --
 -- Name: recording_isrc recording_isrc_pkey; Type: CONSTRAINT; Schema: music; Owner: -
@@ -10210,7 +10245,7 @@ ALTER TABLE ONLY music.recording_isrc
 --
 
 ALTER TABLE ONLY music.recording_isrc
-    ADD CONSTRAINT recording_isrc_unique UNIQUE (isrc);
+    ADD CONSTRAINT recording_isrc_unique UNIQUE (account_id, isrc);
 
 --
 -- Name: recording_mood recording_mood_pkey; Type: CONSTRAINT; Schema: music; Owner: -
@@ -10378,7 +10413,7 @@ ALTER TABLE ONLY music.song_document
 --
 
 ALTER TABLE ONLY music.song
-    ADD CONSTRAINT song_iswc_key UNIQUE (iswc);
+    ADD CONSTRAINT song_iswc_key UNIQUE (account_id, iswc);
 
 --
 -- Name: song song_pkey; Type: CONSTRAINT; Schema: music; Owner: -
@@ -12663,6 +12698,12 @@ CREATE TRIGGER recording_in_statements BEFORE DELETE ON music.recording FOR EACH
 CREATE TRIGGER recording_in_transactions BEFORE DELETE ON music.recording FOR EACH ROW EXECUTE FUNCTION music.in_transactions();
 
 --
+-- Name: recording_isrc recording_isrc_account; Type: TRIGGER; Schema: music; Owner: -
+--
+
+CREATE TRIGGER recording_isrc_account BEFORE INSERT OR UPDATE OF recording_id ON music.recording_isrc FOR EACH ROW EXECUTE FUNCTION music.recording_isrc_account();
+
+--
 -- Name: recording_isrc recording_isrc_edit_permission; Type: TRIGGER; Schema: music; Owner: -
 --
 
@@ -13403,6 +13444,13 @@ ALTER TABLE ONLY music.recording_genre
 
 ALTER TABLE ONLY music.recording_genre
     ADD CONSTRAINT recording_genre_recording_id_fkey FOREIGN KEY (recording_id) REFERENCES music.recording(id) ON DELETE CASCADE;
+
+--
+-- Name: recording_isrc recording_isrc_account_fkey; Type: FK CONSTRAINT; Schema: music; Owner: -
+--
+
+ALTER TABLE ONLY music.recording_isrc
+    ADD CONSTRAINT recording_isrc_account_fkey FOREIGN KEY (account_id, recording_id) REFERENCES music.recording(account_id, id) ON DELETE CASCADE;
 
 --
 -- Name: recording_isrc recording_isrc_recording_id_fkey; Type: FK CONSTRAINT; Schema: music; Owner: -
