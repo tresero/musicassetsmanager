@@ -209,8 +209,6 @@ admin's.
 ## Change history (#78), `music.log_change` and `api.change_log`
 
 - Deleting a recording lists its credits with their roles and instruments.
-- Deleting an account whose songs are on recordings works and removes its
-  entries: a to-do test in `db/tests/change_log.sql` until #80 is fixed.
 
 ## Codes (#18)
 
@@ -434,3 +432,4 @@ admin's.
 | 2026-11-23 | Email through the account's sending service (#70) |
 | 2026-12-03 | Websites (#90) |
 | 2026-12-22 | Questions (#71); Account settings |
+| 2026-12-25 | Deleting an account is tested (#80) |

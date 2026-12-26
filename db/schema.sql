@@ -5800,6 +5800,8 @@ BEGIN
     RAISE EXCEPTION 'You cannot delete the account you are signed in to.'
       USING ERRCODE = 'check_violation';
   END IF;
+  -- The account's rows go in no set order; check the links once all are gone.
+  SET CONSTRAINTS ALL DEFERRED;
   DELETE FROM music.account a WHERE a.id = p_account;
 END;
 $$;
@@ -5887,6 +5889,9 @@ CREATE FUNCTION music.in_statements() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
 BEGIN
+  IF NOT EXISTS (SELECT 1 FROM music.account WHERE id = OLD.account_id) THEN
+    RETURN OLD;
+  END IF;
   IF (TG_TABLE_NAME = 'recording' AND EXISTS (SELECT 1 FROM music.statement_line WHERE recording_id = OLD.id))
      OR (TG_TABLE_NAME = 'release' AND EXISTS (SELECT 1 FROM music.statement_line WHERE release_id = OLD.id)) THEN
     RAISE EXCEPTION '"%" has statement lines, so it cannot be deleted. Match those lines to another % first.', OLD.title, TG_TABLE_NAME
@@ -5900,7 +5905,7 @@ $$;
 -- Name: FUNCTION in_statements(); Type: COMMENT; Schema: music; Owner: -
 --
 
-COMMENT ON FUNCTION music.in_statements() IS 'Refuses deleting a recording or release a statement line is matched to, with a clear message. The foreign keys refuse it too, including lines the caller''s role cannot see.';
+COMMENT ON FUNCTION music.in_statements() IS 'Refuses deleting a recording or release a statement line is matched to, with a clear message, unless its whole account is being deleted. The foreign keys refuse it too, including lines the caller''s role cannot see.';
 
 --
 -- Name: in_transactions(); Type: FUNCTION; Schema: music; Owner: -
@@ -5910,6 +5915,9 @@ CREATE FUNCTION music.in_transactions() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
 BEGIN
+  IF NOT EXISTS (SELECT 1 FROM music.account WHERE id = OLD.account_id) THEN
+    RETURN OLD;
+  END IF;
   IF (TG_TABLE_NAME = 'song' AND EXISTS (SELECT 1 FROM music.transaction_split WHERE song_id = OLD.id))
      OR (TG_TABLE_NAME = 'recording' AND EXISTS (SELECT 1 FROM music.transaction_split WHERE recording_id = OLD.id))
      OR (TG_TABLE_NAME = 'release' AND EXISTS (SELECT 1 FROM music.transaction_split WHERE release_id = OLD.id)) THEN
@@ -5924,7 +5932,7 @@ $$;
 -- Name: FUNCTION in_transactions(); Type: COMMENT; Schema: music; Owner: -
 --
 
-COMMENT ON FUNCTION music.in_transactions() IS 'Refuses deleting a song, recording or release that a transaction is for, with a clear message. The foreign keys refuse it too, including transactions the caller''s role cannot see.';
+COMMENT ON FUNCTION music.in_transactions() IS 'Refuses deleting a song, recording or release that a transaction is for, with a clear message, unless its whole account is being deleted. The foreign keys refuse it too, including transactions the caller''s role cannot see.';
 
 --
 -- Name: is_site_admin(); Type: FUNCTION; Schema: music; Owner: -
@@ -7282,6 +7290,9 @@ CREATE FUNCTION music.song_in_use() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
 BEGIN
+  IF NOT EXISTS (SELECT 1 FROM music.account WHERE id = OLD.account_id) THEN
+    RETURN OLD;
+  END IF;
   IF EXISTS (SELECT 1 FROM music.recording_song WHERE song_id = OLD.id) THEN
     RAISE EXCEPTION '"%" has recordings, so it cannot be deleted. Remove it from its recordings first.', OLD.title
       USING ERRCODE = 'foreign_key_violation';
@@ -7298,7 +7309,7 @@ $$;
 -- Name: FUNCTION song_in_use(); Type: COMMENT; Schema: music; Owner: -
 --
 
-COMMENT ON FUNCTION music.song_in_use() IS 'Refuses deleting a song that a recording records or a statement line is matched to, naming which. The foreign keys refuse it too, including lines the caller''s role cannot see.';
+COMMENT ON FUNCTION music.song_in_use() IS 'Refuses deleting a song that a recording records or a statement line is matched to, naming which, unless its whole account is being deleted. The foreign keys refuse it too, including lines the caller''s role cannot see.';
 
 --
 -- Name: song_search_doc(integer); Type: FUNCTION; Schema: music; Owner: -
@@ -13170,7 +13181,7 @@ ALTER TABLE ONLY music.contact_document
 --
 
 ALTER TABLE ONLY music.contact_email
-    ADD CONSTRAINT contact_email_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES music.organization(id);
+    ADD CONSTRAINT contact_email_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES music.organization(id) DEFERRABLE;
 
 --
 -- Name: contact_organization contact_organization_contact_id_fkey; Type: FK CONSTRAINT; Schema: music; Owner: -
@@ -13191,7 +13202,7 @@ ALTER TABLE ONLY music.contact_organization
 --
 
 ALTER TABLE ONLY music.contact_phone
-    ADD CONSTRAINT contact_phone_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES music.organization(id);
+    ADD CONSTRAINT contact_phone_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES music.organization(id) DEFERRABLE;
 
 --
 -- Name: contact contact_pro_code_fkey; Type: FK CONSTRAINT; Schema: music; Owner: -
@@ -13331,7 +13342,7 @@ ALTER TABLE ONLY music.recording
 --
 
 ALTER TABLE ONLY music.recording_artist
-    ADD CONSTRAINT recording_artist_artist_id_fkey FOREIGN KEY (artist_id) REFERENCES music.artist(id);
+    ADD CONSTRAINT recording_artist_artist_id_fkey FOREIGN KEY (artist_id) REFERENCES music.artist(id) DEFERRABLE;
 
 --
 -- Name: recording_artist recording_artist_recording_id_fkey; Type: FK CONSTRAINT; Schema: music; Owner: -
@@ -13366,7 +13377,7 @@ ALTER TABLE ONLY music.recording
 --
 
 ALTER TABLE ONLY music.recording_credit
-    ADD CONSTRAINT recording_credit_contact_id_fkey FOREIGN KEY (contact_id) REFERENCES music.contact(id);
+    ADD CONSTRAINT recording_credit_contact_id_fkey FOREIGN KEY (contact_id) REFERENCES music.contact(id) DEFERRABLE;
 
 --
 -- Name: recording_credit_instrument recording_credit_instrument_credit_id_fkey; Type: FK CONSTRAINT; Schema: music; Owner: -
@@ -13387,7 +13398,7 @@ ALTER TABLE ONLY music.recording_credit_instrument
 --
 
 ALTER TABLE ONLY music.recording_credit
-    ADD CONSTRAINT recording_credit_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES music.organization(id);
+    ADD CONSTRAINT recording_credit_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES music.organization(id) DEFERRABLE;
 
 --
 -- Name: recording_credit recording_credit_performed_country_fkey; Type: FK CONSTRAINT; Schema: music; Owner: -
@@ -13492,14 +13503,14 @@ ALTER TABLE ONLY music.recording_mood
 --
 
 ALTER TABLE ONLY music.recording_owner
-    ADD CONSTRAINT recording_owner_contact_id_fkey FOREIGN KEY (contact_id) REFERENCES music.contact(id);
+    ADD CONSTRAINT recording_owner_contact_id_fkey FOREIGN KEY (contact_id) REFERENCES music.contact(id) DEFERRABLE;
 
 --
 -- Name: recording_owner recording_owner_organization_id_fkey; Type: FK CONSTRAINT; Schema: music; Owner: -
 --
 
 ALTER TABLE ONLY music.recording_owner
-    ADD CONSTRAINT recording_owner_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES music.organization(id);
+    ADD CONSTRAINT recording_owner_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES music.organization(id) DEFERRABLE;
 
 --
 -- Name: recording_owner recording_owner_recording_id_fkey; Type: FK CONSTRAINT; Schema: music; Owner: -
@@ -13527,7 +13538,7 @@ ALTER TABLE ONLY music.recording
 --
 
 ALTER TABLE ONLY music.recording_representation
-    ADD CONSTRAINT recording_representation_contact_id_fkey FOREIGN KEY (contact_id) REFERENCES music.contact(id);
+    ADD CONSTRAINT recording_representation_contact_id_fkey FOREIGN KEY (contact_id) REFERENCES music.contact(id) DEFERRABLE;
 
 --
 -- Name: recording_representation recording_representation_document_id_fkey; Type: FK CONSTRAINT; Schema: music; Owner: -
@@ -13541,7 +13552,7 @@ ALTER TABLE ONLY music.recording_representation
 --
 
 ALTER TABLE ONLY music.recording_representation
-    ADD CONSTRAINT recording_representation_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES music.organization(id);
+    ADD CONSTRAINT recording_representation_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES music.organization(id) DEFERRABLE;
 
 --
 -- Name: recording_representation recording_representation_recording_id_fkey; Type: FK CONSTRAINT; Schema: music; Owner: -
@@ -13562,7 +13573,7 @@ ALTER TABLE ONLY music.recording_song
 --
 
 ALTER TABLE ONLY music.recording_song
-    ADD CONSTRAINT recording_song_song_id_fkey FOREIGN KEY (song_id) REFERENCES music.song(id);
+    ADD CONSTRAINT recording_song_song_id_fkey FOREIGN KEY (song_id) REFERENCES music.song(id) DEFERRABLE;
 
 --
 -- Name: recording recording_status_id_fkey; Type: FK CONSTRAINT; Schema: music; Owner: -
@@ -13618,7 +13629,7 @@ ALTER TABLE ONLY music.release
 --
 
 ALTER TABLE ONLY music.release_artist
-    ADD CONSTRAINT release_artist_artist_id_fkey FOREIGN KEY (artist_id) REFERENCES music.artist(id);
+    ADD CONSTRAINT release_artist_artist_id_fkey FOREIGN KEY (artist_id) REFERENCES music.artist(id) DEFERRABLE;
 
 --
 -- Name: release_artist release_artist_release_id_fkey; Type: FK CONSTRAINT; Schema: music; Owner: -
@@ -13660,7 +13671,7 @@ ALTER TABLE ONLY music.release
 --
 
 ALTER TABLE ONLY music.release_distribution
-    ADD CONSTRAINT release_distribution_distributor_id_fkey FOREIGN KEY (distributor_id) REFERENCES music.organization(id);
+    ADD CONSTRAINT release_distribution_distributor_id_fkey FOREIGN KEY (distributor_id) REFERENCES music.organization(id) DEFERRABLE;
 
 --
 -- Name: release_distribution release_distribution_release_id_fkey; Type: FK CONSTRAINT; Schema: music; Owner: -
@@ -13688,7 +13699,7 @@ ALTER TABLE ONLY music.release_document
 --
 
 ALTER TABLE ONLY music.release
-    ADD CONSTRAINT release_label_id_fkey FOREIGN KEY (label_id) REFERENCES music.organization(id);
+    ADD CONSTRAINT release_label_id_fkey FOREIGN KEY (label_id) REFERENCES music.organization(id) DEFERRABLE;
 
 --
 -- Name: release release_primary_genre_id_fkey; Type: FK CONSTRAINT; Schema: music; Owner: -
@@ -13702,7 +13713,7 @@ ALTER TABLE ONLY music.release
 --
 
 ALTER TABLE ONLY music.release_track
-    ADD CONSTRAINT release_track_recording_id_fkey FOREIGN KEY (recording_id) REFERENCES music.recording(id);
+    ADD CONSTRAINT release_track_recording_id_fkey FOREIGN KEY (recording_id) REFERENCES music.recording(id) DEFERRABLE;
 
 --
 -- Name: release_track release_track_release_id_fkey; Type: FK CONSTRAINT; Schema: music; Owner: -
@@ -13786,7 +13797,7 @@ ALTER TABLE ONLY music.song
 --
 
 ALTER TABLE ONLY music.song_publisher
-    ADD CONSTRAINT song_publisher_contact_id_fkey FOREIGN KEY (contact_id) REFERENCES music.contact(id);
+    ADD CONSTRAINT song_publisher_contact_id_fkey FOREIGN KEY (contact_id) REFERENCES music.contact(id) DEFERRABLE;
 
 --
 -- Name: song_publisher song_publisher_for_writer_id_fkey; Type: FK CONSTRAINT; Schema: music; Owner: -
@@ -13800,7 +13811,7 @@ ALTER TABLE ONLY music.song_publisher
 --
 
 ALTER TABLE ONLY music.song_publisher
-    ADD CONSTRAINT song_publisher_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES music.organization(id);
+    ADD CONSTRAINT song_publisher_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES music.organization(id) DEFERRABLE;
 
 --
 -- Name: song_publisher song_publisher_role_id_fkey; Type: FK CONSTRAINT; Schema: music; Owner: -
@@ -13849,7 +13860,7 @@ ALTER TABLE ONLY music.song_title
 --
 
 ALTER TABLE ONLY music.song_writer
-    ADD CONSTRAINT song_writer_contact_id_fkey FOREIGN KEY (contact_id) REFERENCES music.contact(id);
+    ADD CONSTRAINT song_writer_contact_id_fkey FOREIGN KEY (contact_id) REFERENCES music.contact(id) DEFERRABLE;
 
 --
 -- Name: song_writer song_writer_pro_code_fkey; Type: FK CONSTRAINT; Schema: music; Owner: -
@@ -13891,21 +13902,21 @@ ALTER TABLE ONLY music.statement
 --
 
 ALTER TABLE ONLY music.statement_line
-    ADD CONSTRAINT statement_line_recording_id_fkey FOREIGN KEY (recording_id) REFERENCES music.recording(id);
+    ADD CONSTRAINT statement_line_recording_id_fkey FOREIGN KEY (recording_id) REFERENCES music.recording(id) DEFERRABLE;
 
 --
 -- Name: statement_line statement_line_release_id_fkey; Type: FK CONSTRAINT; Schema: music; Owner: -
 --
 
 ALTER TABLE ONLY music.statement_line
-    ADD CONSTRAINT statement_line_release_id_fkey FOREIGN KEY (release_id) REFERENCES music.release(id);
+    ADD CONSTRAINT statement_line_release_id_fkey FOREIGN KEY (release_id) REFERENCES music.release(id) DEFERRABLE;
 
 --
 -- Name: statement_line statement_line_song_id_fkey; Type: FK CONSTRAINT; Schema: music; Owner: -
 --
 
 ALTER TABLE ONLY music.statement_line
-    ADD CONSTRAINT statement_line_song_id_fkey FOREIGN KEY (song_id) REFERENCES music.song(id);
+    ADD CONSTRAINT statement_line_song_id_fkey FOREIGN KEY (song_id) REFERENCES music.song(id) DEFERRABLE;
 
 --
 -- Name: statement_line statement_line_statement_id_fkey; Type: FK CONSTRAINT; Schema: music; Owner: -
@@ -13919,21 +13930,21 @@ ALTER TABLE ONLY music.statement_line
 --
 
 ALTER TABLE ONLY music.statement
-    ADD CONSTRAINT statement_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES music.organization(id);
+    ADD CONSTRAINT statement_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES music.organization(id) DEFERRABLE;
 
 --
 -- Name: statement statement_recipient_contact_id_fkey; Type: FK CONSTRAINT; Schema: music; Owner: -
 --
 
 ALTER TABLE ONLY music.statement
-    ADD CONSTRAINT statement_recipient_contact_id_fkey FOREIGN KEY (recipient_contact_id) REFERENCES music.contact(id);
+    ADD CONSTRAINT statement_recipient_contact_id_fkey FOREIGN KEY (recipient_contact_id) REFERENCES music.contact(id) DEFERRABLE;
 
 --
 -- Name: statement statement_recipient_organization_id_fkey; Type: FK CONSTRAINT; Schema: music; Owner: -
 --
 
 ALTER TABLE ONLY music.statement
-    ADD CONSTRAINT statement_recipient_organization_id_fkey FOREIGN KEY (recipient_organization_id) REFERENCES music.organization(id);
+    ADD CONSTRAINT statement_recipient_organization_id_fkey FOREIGN KEY (recipient_organization_id) REFERENCES music.organization(id) DEFERRABLE;
 
 --
 -- Name: transaction transaction_account_id_fkey; Type: FK CONSTRAINT; Schema: music; Owner: -
@@ -13954,14 +13965,14 @@ ALTER TABLE ONLY music.transaction_category
 --
 
 ALTER TABLE ONLY music.transaction
-    ADD CONSTRAINT transaction_category_id_fkey FOREIGN KEY (category_id) REFERENCES music.transaction_category(id);
+    ADD CONSTRAINT transaction_category_id_fkey FOREIGN KEY (category_id) REFERENCES music.transaction_category(id) DEFERRABLE;
 
 --
 -- Name: transaction transaction_contact_id_fkey; Type: FK CONSTRAINT; Schema: music; Owner: -
 --
 
 ALTER TABLE ONLY music.transaction
-    ADD CONSTRAINT transaction_contact_id_fkey FOREIGN KEY (contact_id) REFERENCES music.contact(id);
+    ADD CONSTRAINT transaction_contact_id_fkey FOREIGN KEY (contact_id) REFERENCES music.contact(id) DEFERRABLE;
 
 --
 -- Name: transaction_document transaction_document_document_id_fkey; Type: FK CONSTRAINT; Schema: music; Owner: -
@@ -13982,42 +13993,42 @@ ALTER TABLE ONLY music.transaction_document
 --
 
 ALTER TABLE ONLY music.transaction
-    ADD CONSTRAINT transaction_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES music.organization(id);
+    ADD CONSTRAINT transaction_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES music.organization(id) DEFERRABLE;
 
 --
 -- Name: transaction transaction_recoup_contact_id_fkey; Type: FK CONSTRAINT; Schema: music; Owner: -
 --
 
 ALTER TABLE ONLY music.transaction
-    ADD CONSTRAINT transaction_recoup_contact_id_fkey FOREIGN KEY (recoup_contact_id) REFERENCES music.contact(id);
+    ADD CONSTRAINT transaction_recoup_contact_id_fkey FOREIGN KEY (recoup_contact_id) REFERENCES music.contact(id) DEFERRABLE;
 
 --
 -- Name: transaction transaction_recoup_organization_id_fkey; Type: FK CONSTRAINT; Schema: music; Owner: -
 --
 
 ALTER TABLE ONLY music.transaction
-    ADD CONSTRAINT transaction_recoup_organization_id_fkey FOREIGN KEY (recoup_organization_id) REFERENCES music.organization(id);
+    ADD CONSTRAINT transaction_recoup_organization_id_fkey FOREIGN KEY (recoup_organization_id) REFERENCES music.organization(id) DEFERRABLE;
 
 --
 -- Name: transaction_split transaction_split_recording_id_fkey; Type: FK CONSTRAINT; Schema: music; Owner: -
 --
 
 ALTER TABLE ONLY music.transaction_split
-    ADD CONSTRAINT transaction_split_recording_id_fkey FOREIGN KEY (recording_id) REFERENCES music.recording(id);
+    ADD CONSTRAINT transaction_split_recording_id_fkey FOREIGN KEY (recording_id) REFERENCES music.recording(id) DEFERRABLE;
 
 --
 -- Name: transaction_split transaction_split_release_id_fkey; Type: FK CONSTRAINT; Schema: music; Owner: -
 --
 
 ALTER TABLE ONLY music.transaction_split
-    ADD CONSTRAINT transaction_split_release_id_fkey FOREIGN KEY (release_id) REFERENCES music.release(id);
+    ADD CONSTRAINT transaction_split_release_id_fkey FOREIGN KEY (release_id) REFERENCES music.release(id) DEFERRABLE;
 
 --
 -- Name: transaction_split transaction_split_song_id_fkey; Type: FK CONSTRAINT; Schema: music; Owner: -
 --
 
 ALTER TABLE ONLY music.transaction_split
-    ADD CONSTRAINT transaction_split_song_id_fkey FOREIGN KEY (song_id) REFERENCES music.song(id);
+    ADD CONSTRAINT transaction_split_song_id_fkey FOREIGN KEY (song_id) REFERENCES music.song(id) DEFERRABLE;
 
 --
 -- Name: transaction_split transaction_split_transaction_id_fkey; Type: FK CONSTRAINT; Schema: music; Owner: -
