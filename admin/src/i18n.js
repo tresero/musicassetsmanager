@@ -14,6 +14,7 @@ const messages = {
     artist_member:     { name: 'Artist member |||| Artist members' },
 
     song_split_check:  { name: 'Split problem |||| Split problems' },
+    song_no_writers_check: { name: 'Song with no writers |||| Songs with no writers' },
     song_unregistered: { name: 'Unregistered song |||| Unregistered songs' },
     recording_unregistered: { name: 'Unregistered recording |||| Unregistered recordings' },
     document_expiring: { name: 'Expiring document |||| Expiring documents' },
