@@ -28,3 +28,17 @@ func TestZipKinds(t *testing.T) {
 		t.Error("only stems and multitracks are zipped")
 	}
 }
+
+func TestZipEntryNamesSkipExistingSuffixes(t *testing.T) {
+	files := []zipFile{
+		{FileName: "Drums.wav"},
+		{FileName: "Drums (2).wav"},
+		{FileName: "Drums.wav"},
+		{Title: "DRUMS", Format: "wav"},
+		{FileName: "Drums (2).wav"},
+	}
+	want := []string{"Drums.wav", "Drums (2).wav", "Drums (3).wav", "DRUMS (4).wav", "Drums (2) (2).wav"}
+	if got := zipEntryNames(files); !reflect.DeepEqual(got, want) {
+		t.Errorf("zipEntryNames = %q, want %q", got, want)
+	}
+}

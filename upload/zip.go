@@ -65,11 +65,13 @@ func zipEntryNames(files []zipFile) []string {
 		}
 		base, ext := name, path.Ext(name)
 		base = strings.TrimSuffix(name, ext)
-		used[strings.ToLower(name)]++
-		if n := used[strings.ToLower(name)]; n > 1 {
-			name = fmt.Sprintf("%s (%d)%s", base, n, ext)
-			used[strings.ToLower(name)]++
+		key := strings.ToLower(name)
+		// A file may already have the numbered name we would generate.
+		for used[strings.ToLower(name)] != 0 {
+			used[key]++
+			name = fmt.Sprintf("%s (%d)%s", base, used[key], ext)
 		}
+		used[strings.ToLower(name)] = 1
 		names[i] = name
 	}
 	return names
