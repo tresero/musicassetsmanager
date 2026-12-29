@@ -19,6 +19,7 @@ import artistMember from './resources/artistMember';
 import document from './resources/document';
 
 import songSplitCheck from './resources/songSplitCheck';
+import songNoWritersCheck from './resources/songNoWritersCheck';
 import songUnregistered from './resources/songUnregistered';
 import recordingUnregistered from './resources/recordingUnregistered';
 import documentExpiring from './resources/documentExpiring';
@@ -123,6 +124,7 @@ export default function App() {
       <Resource name="website" {...catalog(website)} />
 
       <Resource name="song_split_check" {...songSplitCheck} />
+      <Resource name="song_no_writers_check" {...songNoWritersCheck} />
       <Resource name="song_unregistered" {...songUnregistered} />
       <Resource name="recording_unregistered" {...recordingUnregistered} />
       <Resource name="document_expiring" {...documentExpiring} />

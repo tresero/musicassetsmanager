@@ -64,6 +64,7 @@ export const AppMenu = () => {
 
       <Folded label="Reports">
         <Menu.ResourceItem name="song_split_check" />
+        <Menu.ResourceItem name="song_no_writers_check" />
         <Menu.ResourceItem name="song_unregistered" />
         <Menu.ResourceItem name="recording_unregistered" />
         <Menu.ResourceItem name="document_expiring" />
