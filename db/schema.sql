@@ -8886,6 +8886,19 @@ CREATE VIEW api.song_split_check WITH (security_invoker='true') AS
   WHERE (public_domain_p = false);
 
 --
+-- Name: song_no_writers_check; Type: VIEW; Schema: api; Owner: -
+
+CREATE VIEW api.song_no_writers_check WITH (security_invoker='true') AS
+ SELECT s.id,
+    s.title
+   FROM music.song s
+  WHERE (s.public_domain_p = false)
+    AND NOT EXISTS (
+        SELECT 1
+          FROM music.song_writer w
+         WHERE (w.song_id = s.id));
+
+--
 -- Name: song_unregistered; Type: VIEW; Schema: api; Owner: -
 --
 
@@ -16835,6 +16848,7 @@ GRANT SELECT,UPDATE ON TABLE api.site_setting TO app_user;
 --
 
 GRANT SELECT ON TABLE api.song_split_check TO app_user;
+GRANT SELECT ON TABLE api.song_no_writers_check TO app_user;
 
 --
 -- Name: TABLE song_unregistered; Type: ACL; Schema: api; Owner: -
